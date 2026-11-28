@@ -777,16 +777,51 @@ async function shareNotes() {
   } catch (e) { exportNotesBackup(); }
 }
 
-function exportNotesBackup() {
+async function exportNotesBackup() {
   const payload = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), folders: folders, notes: notes }, null, 2);
   const fileName = 'bible_notes_' + new Date().toISOString().slice(0, 10) + '.json';
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
-  a.download = fileName;
-  a.click();
+  const fileBlob = new Blob([payload], { type: 'application/json' });
+
+  if (navigator.share && navigator.canShare) {
+    try {
+      const fileObj = new File([fileBlob], fileName, { type: 'application/json' });
+      if (navigator.canShare({ files: [fileObj] })) {
+        await navigator.share({
+          files: [fileObj],
+          title: 'Резервная копия заметок'
+        });
+        try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
+        return;
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: fileName,
+        text: payload
+      });
+      try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(payload);
+    alert('Резервная копия скопирована в буфер обмена! Вставьте её в любую заметку или сообщение себе.');
+  } catch (e) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(fileBlob);
+    a.download = fileName;
+    a.click();
+  }
   try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
 }
-
 function importNotesBackup(inputEl) {
   const file = inputEl.files && inputEl.files.item(0);
   if (!file) return;
