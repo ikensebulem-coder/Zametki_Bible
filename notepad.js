@@ -329,48 +329,6 @@ function highlightLiveEditor(keepCaret) {
     const bookRaw = match.at(1).toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
     const book = BOOK_LOOKUP.get(bookRaw);
     const chap = Number(match.at(2));
-    const vStart = Number(match.at(3));
-    const vEnd = match.at(4) ? Number(match.at(4)) : vStart;
-    if (book) {
-      const link = document.createElement('span');
-      link.className = 'bible-link';link.contentEditable = 'false';
-
-      link.textContent = fullText;
-      link.dataset.bookId = String(book.id);
-      link.dataset.bookName = book.names.at(0);
-      link.dataset.chap = String(chap);
-      link.dataset.vStart = String(vStart);
-      link.dataset.vEnd = String(vEnd);
-            editor.appendChild(link);
-      editor.appendChild(document.createTextNode('\u200B'));
-
-    } else {
-      editor.appendChild(document.createTextNode(fullText));
-    }
-    lastIndex = REF_REGEX.lastIndex;
-  }
-  if (lastIndex < raw.length) {
-    editor.appendChild(document.createTextNode(raw.slice(lastIndex)));
-  }
-  if (keepCaret) setCaretOffset(editor, caretPos);
-}
-
-function highlightLiveEditor(keepCaret) {
-  const editor = document.getElementById('noteEditor');
-  const caretPos = keepCaret ? getCaretOffset(editor) : -1;
-  const raw = editor.innerText;
-  editor.innerHTML = '';
-  let lastIndex = 0;
-  REF_REGEX.lastIndex = 0;
-  let match;
-  while ((match = REF_REGEX.exec(raw)) !== null) {
-    if (match.index > lastIndex) {
-      editor.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
-    }
-    const fullText = match.at(0);
-    const bookRaw = match.at(1).toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
-    const book = BOOK_LOOKUP.get(bookRaw);
-    const chap = Number(match.at(2));
     const versesSpec = match.at(3);
     if (book) {
       const link = document.createElement('span');
@@ -498,13 +456,12 @@ function deleteCurrentNote() {
   editor.innerText = notes.at(0).text;
   highlightLiveEditor(false);
 }
-
 async function initNotepad() {
   applyFontSize(currentFontSize);
   initPinchZoom();
   loadNotesList();
 
-    const editor = document.getElementById('noteEditor');
+  const editor = document.getElementById('noteEditor');
   editor.addEventListener('input', () => {
     const active = notes.find(n => n.id === activeNoteId);
     if (active) { active.text = editor.innerText; saveNotesList(); }
@@ -531,25 +488,20 @@ async function initNotepad() {
     }
   });
 
-  editor.addEventListener('pointerdown', e => {
-  const link = e.target.closest('.bible-link');
-  if (link) {
-    e.preventDefault();
-    e.stopPropagation();
-    editor.blur();
-    if (document.activeElement) document.activeElement.blur();
+  let lastViewH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const onViewportResize = () => {
+    const curH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (curH - lastViewH > 100) {
+      editor.blur();
+      highlightLiveEditor(false);
+    }
+    lastViewH = curH;
+  };
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', onViewportResize);
+  } else {
+    window.addEventListener('resize', onViewportResize);
   }
-});
-editor.addEventListener('click', e => {
-  const link = e.target.closest('.bible-link');
-  if (link) {
-    e.preventDefault();
-    e.stopPropagation();
-    editor.blur();
-    openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), Number(link.dataset.vStart), Number(link.dataset.vEnd));
-  }
-});
-
 
   const statusEl = document.getElementById('bibleStatus');
   try {
