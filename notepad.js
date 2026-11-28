@@ -778,25 +778,8 @@ async function shareNotes() {
 }
 
 async function exportNotesBackup() {
-  const payload = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), folders: folders, notes: notes }, null, 2);
-  const fileName = 'bible_notes_' + new Date().toISOString().slice(0, 10) + '.json';
-  const fileBlob = new Blob([payload], { type: 'application/json' });
-
-  if (navigator.share && navigator.canShare) {
-    try {
-      const fileObj = new File([fileBlob], fileName, { type: 'application/json' });
-      if (navigator.canShare({ files: [fileObj] })) {
-        await navigator.share({
-          files: [fileObj],
-          title: 'Резервная копия заметок'
-        });
-        try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
-        return;
-      }
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
-  }
+  const payload = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), folders: folders, notes: notes });
+  const fileName = 'bible_notes_' + new Date().toISOString().slice(0, 10);
 
   if (navigator.share) {
     try {
@@ -813,14 +796,11 @@ async function exportNotesBackup() {
 
   try {
     await navigator.clipboard.writeText(payload);
-    alert('Резервная копия скопирована в буфер обмена! Вставьте её в любую заметку или сообщение себе.');
+    alert('Резервная копия скопирована в буфер обмена! Сохраните её в Google Документы, Telegram (Избранное) или любую заметку.');
+    try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
   } catch (e) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(fileBlob);
-    a.download = fileName;
-    a.click();
+    prompt('Скопируйте этот код резервной копии:', payload);
   }
-  try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
 }
 function importNotesBackup(inputEl) {
   const file = inputEl.files && inputEl.files.item(0);
@@ -851,6 +831,34 @@ function importNotesBackup(inputEl) {
     inputEl.value = '';
   };
   reader.readAsText(file);
+}
+
+function importNotesFromText() {
+  const raw = prompt('Вставьте скопированный текст резервной копии:');
+  if (!raw || !raw.trim()) return;
+  try {
+    const parsed = JSON.parse(raw.trim());
+    if (Array.isArray(parsed.folders)) {
+      const fIds = new Set(folders.map(f => f.id));
+      parsed.folders.forEach(f => { if (f && f.id && !fIds.has(f.id)) folders.push(f); });
+    }
+    const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.notes) ? parsed.notes : null);
+    if (!incoming) throw new Error('Неверный формат текста');
+    const existingIds = new Set(notes.map(n => n.id));
+    let added = 0;
+    incoming.forEach(item => {
+      if (item && typeof item.text === 'string' && !existingIds.has(item.id)) {
+        notes.push({ id: item.id || ('n_' + Date.now() + Math.random()), folderId: item.folderId || 'root', title: item.title || 'Заметка', text: item.text });
+        added++;
+      }
+    });
+    saveAllData();
+    renderExplorer();
+    closeSettingsModal();
+    alert('Восстановлено новых заметок: ' + added);
+  } catch (err) {
+    alert('Ошибка чтения копии: ' + err.message);
+  }
 }
 
 function runDailyAutoBackup(force) {
@@ -900,7 +908,6 @@ function setCaretOffset(el, offset) {
   sel.removeAllRanges();
   sel.addRange(range);
 }
-
 async function initNotepad() {
   if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
   applyFontSize(currentFontSize);
