@@ -14,7 +14,7 @@
     .icon-btn { background: #e8f0fe; color: #1a73e8; border: none; border-radius: 8px; padding: 8px 10px; font-size: 13px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
     .icon-btn.danger { background: #fce8e6; color: #d93025; }
     .sub-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; padding: 6px 10px; border-bottom: 1px solid #e8eaed; font-size: 12px; flex-shrink: 0; }
-    .status-text { flex: 1; min-width: 0; color: #5f6368; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    .status-text { flex: 1; min-width: 0; color: #5f6368; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .status-text.ready { color: #188038; }
     .mode-tabs { display: flex; background: #f1f3f4; border-radius: 8px; padding: 2px; flex-shrink: 0; }
     .tab-btn { border: none; background: transparent; padding: 6px 12px; font-size: 13px; font-weight: bold; border-radius: 6px; color: #5f6368; cursor: pointer; }
@@ -43,8 +43,7 @@
   </div>
 
   <div class="sub-bar">
-    <div id="bibleStatus" class="status-text" onclick="document.getElementById('epubInput').click()">Нажмите, чтобы загрузить EPUB</div>
-    <input type="file" id="epubInput" accept=".epub" style="display:none">
+    <div id="bibleStatus" class="status-text">Подготовка Библии...</div>
     <div class="mode-tabs">
       <button type="button" id="tabEdit" class="tab-btn active" onclick="setMode('edit')">Писать</button>
       <button type="button" id="tabRead" class="tab-btn" onclick="setMode('read')">Стихи</button>
@@ -67,6 +66,6 @@
     </div>
   </div>
 
-  <script src="notepad.js?v=1"></script>
+  <script src="notepad.js?v=2"></script>
 </body>
 </html>
