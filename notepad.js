@@ -46,11 +46,11 @@ const BOOKS = [
 ];
 let bibleData = null;
 let folders = [];
-let activeFolderId = 'all';
+let currentFolderId = 'root';
 let notes = [];
 let activeNoteId = null;
 let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 17;
-let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 16;
+let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 15;
 const unlockedFolders = new Set();
 
 function setBibleStatus(text, isReady) {
@@ -66,13 +66,13 @@ function setBibleStatus(text, isReady) {
 }
 
 function applyFontSize(size) {
-  currentFontSize = Math.min(28, Math.max(14, size));
+  currentFontSize = Math.min(28, Math.max(13, size));
   document.documentElement.style.setProperty('--note-size', currentFontSize.toFixed(1) + 'px');
   try { localStorage.setItem(FONT_SIZE_KEY, String(currentFontSize)); } catch (e) {}
 }
 
 function applyListSize(size) {
-  currentListSize = Math.min(26, Math.max(13, size));
+  currentListSize = Math.min(24, Math.max(10, size));
   document.documentElement.style.setProperty('--list-size', currentListSize.toFixed(1) + 'px');
   try { localStorage.setItem(LIST_SIZE_KEY, String(currentListSize)); } catch (e) {}
 }
@@ -325,14 +325,12 @@ function highlightLiveEditor() {
     if (book) {
       const link = document.createElement('span');
       link.className = 'bible-link';
-      link.contentEditable = 'false';
       link.textContent = fullText;
       link.dataset.bookId = String(book.id);
       link.dataset.bookName = book.names.at(0);
       link.dataset.chap = String(chap);
       link.dataset.versesSpec = versesSpec;
       editor.appendChild(link);
-      editor.appendChild(document.createTextNode('\u200B'));
     } else {
       editor.appendChild(document.createTextNode(fullText));
     }
@@ -382,16 +380,10 @@ function closeVerseModal() { document.getElementById('verseModal').style.display
 
 function loadFoldersAndNotes() {
   try { folders = JSON.parse(localStorage.getItem(FOLDERS_KEY)) || []; } catch (e) { folders = []; }
-  if (!folders.length) {
-    folders = [{ id: 'f_default', name: 'Общие', passHash: '' }];
-  }
   try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) { notes = []; }
-  if (!notes.length) {
-    notes = [{ id: 'n_' + Date.now(), folderId: folders.at(0).id, title: 'Заметка 1', text: '' }];
-  }
-  notes.forEach(n => { if (!n.folderId) n.folderId = folders.at(0).id; });
-  renderFoldersBar();
-  renderNotesCards();
+  folders.forEach(f => { if (!f.parentId) f.parentId = 'root'; });
+  notes.forEach(n => { if (!n.folderId) n.folderId = 'root'; });
+  renderExplorer();
 }
 
 function saveAllData() {
@@ -404,13 +396,7 @@ function isFolderLocked(folder) {
   return Boolean(folder && folder.passHash && !unlockedFolders.has(folder.id));
 }
 
-async function selectFolder(id) {
-  if (id === 'all') {
-    activeFolderId = 'all';
-    renderFoldersBar();
-    renderNotesCards();
-    return;
-  }
+async function openFolder(id) {
   const f = folders.find(x => x.id === id);
   if (!f) return;
   if (isFolderLocked(f)) {
@@ -422,24 +408,28 @@ async function selectFolder(id) {
     }
     unlockedFolders.add(f.id);
   }
-  activeFolderId = f.id;
-  renderFoldersBar();
-  renderNotesCards();
+  currentFolderId = f.id;
+  renderExplorer();
+}
+
+function goFolderUp() {
+  if (currentFolderId === 'root') return;
+  const cur = folders.find(x => x.id === currentFolderId);
+  currentFolderId = (cur && cur.parentId) ? cur.parentId : 'root';
+  renderExplorer();
 }
 
 function createNewFolder() {
   const name = prompt('Название новой папки:');
   if (!name || !name.trim()) return;
-  const newF = { id: 'f_' + Date.now(), name: name.trim(), passHash: '' };
+  const newF = { id: 'f_' + Date.now(), parentId: currentFolderId, name: name.trim(), passHash: '' };
   folders.push(newF);
-  activeFolderId = newF.id;
   saveAllData();
-  renderFoldersBar();
-  renderNotesCards();
+  renderExplorer();
 }
 
 async function toggleFolderPassword() {
-  const f = folders.find(x => x.id === activeFolderId);
+  const f = folders.find(x => x.id === currentFolderId);
   if (!f) return;
   if (f.passHash) {
     const cur = prompt('Введите текущий пароль, чтобы снять защиту:');
@@ -456,91 +446,99 @@ async function toggleFolderPassword() {
     alert('Пароль установлен 🔒');
   }
   saveAllData();
-  renderFoldersBar();
+  renderExplorer();
 }
 
 function renameActiveFolder() {
-  const f = folders.find(x => x.id === activeFolderId);
+  const f = folders.find(x => x.id === currentFolderId);
   if (!f) return;
   const name = prompt('Новое название папки:', f.name);
   if (!name || !name.trim()) return;
   f.name = name.trim();
   saveAllData();
-  renderFoldersBar();
+  renderExplorer();
 }
 
 function deleteActiveFolder() {
-  if (folders.length <= 1) { alert('Нельзя удалить единственную папку.'); return; }
-  const f = folders.find(x => x.id === activeFolderId);
+  const f = folders.find(x => x.id === currentFolderId);
   if (!f) return;
-  if (!confirm('Удалить папку «' + f.name + '»? Заметки перенесутся в «' + folders.at(0).name + '».')) return;
-  const fallbackId = folders.find(x => x.id !== f.id).id;
-  notes.forEach(n => { if (n.folderId === f.id) n.folderId = fallbackId; });
+  const parentId = f.parentId || 'root';
+  if (!confirm('Удалить папку «' + f.name + '»? Содержимое перенесётся на уровень выше.')) return;
+  folders.forEach(sub => { if (sub.parentId === f.id) sub.parentId = parentId; });
+  notes.forEach(n => { if (n.folderId === f.id) n.folderId = parentId; });
   folders = folders.filter(x => x.id !== f.id);
-  activeFolderId = 'all';
+  currentFolderId = parentId;
   saveAllData();
-  renderFoldersBar();
-  renderNotesCards();
+  renderExplorer();
 }
 
-function renderFoldersBar() {
-  const bar = document.getElementById('foldersBar');
+function renderExplorer() {
+  const box = document.getElementById('notesListContainer');
+  const backBtn = document.getElementById('btnFolderBack');
+  const titleEl = document.getElementById('explorerTitle');
   const actBar = document.getElementById('folderActionsBar');
-  bar.innerHTML = '';
-  const allBtn = document.createElement('button');
-  allBtn.type = 'button';
-  allBtn.className = 'folder-chip' + (activeFolderId === 'all' ? ' active' : '');
-  allBtn.textContent = 'Все';
-  allBtn.onclick = () => selectFolder('all');
-  bar.appendChild(allBtn);
+  box.innerHTML = '';
 
-  folders.forEach(f => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'folder-chip' + (activeFolderId === f.id ? ' active' : '');
-    btn.textContent = (f.passHash ? '🔒 ' : '') + f.name;
-    btn.onclick = () => selectFolder(f.id);
-    bar.appendChild(btn);
-  });
-
-  const addBtn = document.createElement('button');
-  addBtn.type = 'button';
-  addBtn.className = 'folder-chip add';
-  addBtn.textContent = '+ Папка';
-  addBtn.onclick = createNewFolder;
-  bar.appendChild(addBtn);
-
-  if (activeFolderId === 'all') {
+  if (currentFolderId === 'root') {
+    backBtn.style.display = 'none';
+    titleEl.textContent = 'Мои заметки';
     actBar.style.display = 'none';
   } else {
-    const curF = folders.find(x => x.id === activeFolderId);
+    const curF = folders.find(x => x.id === currentFolderId);
+    backBtn.style.display = 'inline-block';
+    titleEl.textContent = curF ? curF.name : 'Папка';
     actBar.style.display = curF ? 'flex' : 'none';
-    if (curF) document.getElementById('currentFolderLabel').textContent = (curF.passHash ? '🔒 ' : '📁 ') + curF.name;
+    if (curF) document.getElementById('folderPathInfo').textContent = (curF.passHash ? '🔒 ' : '📁 ') + curF.name;
   }
-}
 
-function renderNotesCards() {
-  const box = document.getElementById('notesListContainer');
-  box.innerHTML = '';
-  const visible = notes.filter(n => {
-    const f = folders.find(x => x.id === n.folderId);
-    if (isFolderLocked(f)) return false;
-    return activeFolderId === 'all' || n.folderId === activeFolderId;
+  const subFolders = folders.filter(f => (f.parentId || 'root') === currentFolderId);
+  subFolders.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'list-row';
+    row.onclick = () => openFolder(f.id);
+
+    const icon = document.createElement('div');
+    icon.className = 'win-folder';
+    const tab = document.createElement('div');
+    tab.className = 'win-folder-tab';
+    const body = document.createElement('div');
+    body.className = 'win-folder-body';
+    if (f.passHash) body.textContent = '🔒';
+    icon.appendChild(tab);
+    icon.appendChild(body);
+
+    const name = document.createElement('div');
+    name.className = 'row-title';
+    name.textContent = f.name;
+
+    const count = folders.filter(x => x.parentId === f.id).length + notes.filter(x => x.folderId === f.id).length;
+    const meta = document.createElement('div');
+    meta.className = 'row-meta';
+    meta.textContent = count + ' ›';
+
+    row.appendChild(icon);
+    row.appendChild(name);
+    row.appendChild(meta);
+    box.appendChild(row);
   });
-  visible.forEach(n => {
-    const card = document.createElement('div');
-    card.className = 'note-card';
-    card.onclick = () => openNoteEditor(n.id);
-    const title = document.createElement('div');
-    title.className = 'note-card-title';
-    title.textContent = n.title || 'Без названия';
-    const prev = document.createElement('div');
-    prev.className = 'note-card-preview';
-    const cleanText = String(n.text || '').replace(/\s+/g, ' ').trim();
-    prev.textContent = cleanText || 'Пустая заметка';
-    card.appendChild(title);
-    card.appendChild(prev);
-    box.appendChild(card);
+
+  const curNotes = notes.filter(n => (n.folderId || 'root') === currentFolderId);
+  curNotes.forEach(n => {
+    const row = document.createElement('div');
+    row.className = 'list-row';
+    row.onclick = () => openNoteEditor(n.id);
+
+    const icon = document.createElement('div');
+    icon.className = 'note-doc-icon';
+    icon.textContent = '📄';
+
+    const name = document.createElement('div');
+    name.className = 'row-title';
+    name.textContent = n.title || 'Без названия';
+
+    row.appendChild(icon);
+    row.appendChild(name);
+    box.appendChild(row);
   });
 }
 function openNoteEditor(id) {
@@ -550,6 +548,11 @@ function openNoteEditor(id) {
   document.getElementById('editorNoteTitle').textContent = active.title || 'Заметка';
   const sel = document.getElementById('editorFolderSelect');
   sel.innerHTML = '';
+  const rootOpt = document.createElement('option');
+  rootOpt.value = 'root';
+  rootOpt.textContent = 'Мои заметки';
+  if ((active.folderId || 'root') === 'root') rootOpt.selected = true;
+  sel.appendChild(rootOpt);
   folders.forEach(f => {
     const opt = document.createElement('option');
     opt.value = f.id;
@@ -574,8 +577,7 @@ function moveNoteToFolder(newFolderId) {
 function backToNotesList() {
   document.getElementById('noteEditor').blur();
   activeNoteId = null;
-  renderFoldersBar();
-  renderNotesCards();
+  renderExplorer();
   document.getElementById('editorScreen').classList.remove('active');
   document.getElementById('listScreen').classList.add('active');
 }
@@ -591,10 +593,9 @@ function renameCurrentNote() {
 }
 
 function createNewNote() {
-  const targetFolderId = activeFolderId === 'all' ? folders.at(0).id : activeFolderId;
   const title = prompt('Название новой заметки:', 'Заметка ' + (notes.length + 1));
   if (title === null) return;
-  const newNote = { id: 'n_' + Date.now(), folderId: targetFolderId, title: title.trim() || ('Заметка ' + (notes.length + 1)), text: '' };
+  const newNote = { id: 'n_' + Date.now(), folderId: currentFolderId, title: title.trim() || ('Заметка ' + (notes.length + 1)), text: '' };
   notes.unshift(newNote);
   saveAllData();
   openNoteEditor(newNote.id);
@@ -624,7 +625,7 @@ function toggleAutoBackup(enabled) {
 
 function resetAllFontSizes() {
   applyFontSize(17);
-  applyListSize(16);
+  applyListSize(15);
   alert('Размер шрифта сброшен на стандартный.');
 }
 
@@ -656,7 +657,7 @@ async function shareNotes() {
 }
 
 function exportNotesBackup() {
-  const payload = JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), folders: folders, notes: notes }, null, 2);
+  const payload = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), folders: folders, notes: notes }, null, 2);
   const fileName = 'bible_notes_' + new Date().toISOString().slice(0, 10) + '.json';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
@@ -682,13 +683,12 @@ function importNotesBackup(inputEl) {
       let added = 0;
       incoming.forEach(item => {
         if (item && typeof item.text === 'string' && !existingIds.has(item.id)) {
-          notes.push({ id: item.id || ('n_' + Date.now() + Math.random()), folderId: item.folderId || folders.at(0).id, title: item.title || 'Заметка', text: item.text });
+          notes.push({ id: item.id || ('n_' + Date.now() + Math.random()), folderId: item.folderId || 'root', title: item.title || 'Заметка', text: item.text });
           added++;
         }
       });
       saveAllData();
-      renderFoldersBar();
-      renderNotesCards();
+      renderExplorer();
       closeSettingsModal();
       alert('Восстановлено новых заметок: ' + added);
     } catch (err) { alert('Ошибка чтения файла: ' + err.message); }
@@ -718,24 +718,48 @@ async function initNotepad() {
   runDailyAutoBackup(false);
 
   const editor = document.getElementById('noteEditor');
-  editor.addEventListener('input', () => {
+  let isAutoSpacing = false;
+  editor.addEventListener('input', e => {
+    if (!isAutoSpacing && e.data && /^[,;!?]$/.test(e.data)) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        const node = range.startContainer;
+        const pos = range.startOffset;
+        if (node.nodeType === Node.TEXT_NODE && pos > 0) {
+          const before = node.nodeValue.slice(0, pos);
+          const after = node.nodeValue.slice(pos);
+          if (!after.startsWith(' ')) {
+            isAutoSpacing = true;
+            node.nodeValue = before + ' ' + after;
+            range.setStart(node, pos + 1);
+            range.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(range);
+            isAutoSpacing = false;
+          }
+        }
+      }
+    }
     const active = notes.find(n => n.id === activeNoteId);
     if (active) { active.text = editor.innerText; saveAllData(); }
   });
   editor.addEventListener('blur', () => { highlightLiveEditor(); });
+  let tapStartX = 0, tapStartY = 0, tapTime = 0;
   editor.addEventListener('pointerdown', e => {
-    const link = e.target.closest('.bible-link');
-    if (link) { e.preventDefault(); e.stopPropagation(); editor.blur(); if (document.activeElement) document.activeElement.blur(); }
+    tapStartX = e.clientX;
+    tapStartY = e.clientY;
+    tapTime = Date.now();
   });
   editor.addEventListener('click', e => {
     const link = e.target.closest('.bible-link');
-    if (link) {
+    const moved = Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY) > 10;
+    const isQuickTap = (Date.now() - tapTime) < 350 && !moved;
+    if (link && isQuickTap && document.activeElement !== editor) {
       e.preventDefault();
       e.stopPropagation();
       editor.blur();
       openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), link.dataset.versesSpec);
-    } else {
-      editor.focus();
     }
   });
 
