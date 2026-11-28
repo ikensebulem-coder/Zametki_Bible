@@ -278,7 +278,13 @@ function setCaretOffset(el, offset) {
   while ((node = walker.nextNode())) {
     const len = node.nodeValue.length;
     if (cur + len >= offset) {
-      range.setStart(node, offset - cur);
+           const pEl = node.parentElement;
+      if (pEl && pEl.classList.contains('bible-link') && pEl.nextSibling) {
+        range.setStart(pEl.nextSibling, pEl.nextSibling.nodeValue.startsWith('\u200B') ? 1 : 0);
+      } else {
+        range.setStart(node, offset - cur);
+      }
+
       range.collapse(true);
       sel.removeAllRanges();
       sel.addRange(range);
@@ -319,7 +325,9 @@ function highlightLiveEditor(keepCaret) {
       link.dataset.chap = String(chap);
       link.dataset.vStart = String(vStart);
       link.dataset.vEnd = String(vEnd);
-      editor.appendChild(link);
+            editor.appendChild(link);
+      editor.appendChild(document.createTextNode('\u200B'));
+
     } else {
       editor.appendChild(document.createTextNode(fullText));
     }
