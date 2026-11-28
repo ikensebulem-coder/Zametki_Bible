@@ -77,24 +77,12 @@ function applyListSize(size) {
   try { localStorage.setItem(LIST_SIZE_KEY, String(currentListSize)); } catch (e) {}
 }
 
-function attachPinch(el, getVal, setVal) {
-  if (!el) return;
-  let startDist = 0, startSize = getVal();
-  const getDist = t => Math.hypot(t.item(0).clientX - t.item(1).clientX, t.item(0).clientY - t.item(1).clientY);
-  el.addEventListener('touchstart', e => {
-    if (e.touches.length === 2) { startDist = getDist(e.touches); startSize = getVal(); }
-  }, { passive: true });
-  el.addEventListener('touchmove', e => {
-    if (e.touches.length === 2 && startDist > 0) {
-      e.preventDefault();
-      setVal(startSize * (getDist(e.touches) / startDist));
-    }
-  }, { passive: false });
+function changeNoteZoom(delta) {
+  applyFontSize(currentFontSize + delta);
 }
 
-function initPinchZoom() {
-  attachPinch(document.getElementById('workspace'), () => currentFontSize, applyFontSize);
-  attachPinch(document.getElementById('notesListContainer'), () => currentListSize, applyListSize);
+function changeListZoom(delta) {
+  applyListSize(currentListSize + delta);
 }
 
 function openDB() {
@@ -607,7 +595,6 @@ function deleteCurrentNote() {
   saveAllData();
   backToNotesList();
 }
-
 const DARK_KEY = 'bible_dark_theme_v1';
 const AUTO_BACKUP_KEY = 'bible_auto_backup_v1';
 const LAST_BACKUP_KEY = 'bible_last_backup_ts_v1';
@@ -696,7 +683,6 @@ function importNotesBackup(inputEl) {
   };
   reader.readAsText(file);
 }
-
 function runDailyAutoBackup(force) {
   if (localStorage.getItem(AUTO_BACKUP_KEY) === '0') return;
   const now = Date.now();
@@ -713,7 +699,6 @@ async function initNotepad() {
   if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
   applyFontSize(currentFontSize);
   applyListSize(currentListSize);
-  initPinchZoom();
   loadFoldersAndNotes();
   runDailyAutoBackup(false);
 
@@ -745,7 +730,7 @@ async function initNotepad() {
     if (active) { active.text = editor.innerText; saveAllData(); }
   });
   editor.addEventListener('blur', () => { highlightLiveEditor(); });
-    let tapStartX = 0, tapStartY = 0, tapTime = 0, tapOnLink = null;
+  let tapStartX = 0, tapStartY = 0, tapTime = 0, tapOnLink = null;
   editor.addEventListener('pointerdown', e => {
     tapStartX = e.clientX;
     tapStartY = e.clientY;
@@ -768,7 +753,6 @@ async function initNotepad() {
     }
     tapOnLink = null;
   });
-
 
   let lastViewH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
   const onViewportResize = () => {
