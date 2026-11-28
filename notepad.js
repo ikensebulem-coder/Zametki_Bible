@@ -311,7 +311,8 @@ function highlightLiveEditor(keepCaret) {
     const vEnd = match.at(4) ? Number(match.at(4)) : vStart;
     if (book) {
       const link = document.createElement('span');
-      link.className = 'bible-link';
+      link.className = 'bible-link';link.contentEditable = 'false';
+
       link.textContent = fullText;
       link.dataset.bookId = String(book.id);
       link.dataset.bookName = book.names.at(0);
@@ -454,13 +455,25 @@ async function initNotepad() {
     if (active) { active.text = editor.innerText; saveNotesList(); }
     highlightLiveEditor(true);
   });
-  editor.addEventListener('click', e => {
-    const link = e.target.closest('.bible-link');
-    if (link) {
-      e.preventDefault();
-      openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), Number(link.dataset.vStart), Number(link.dataset.vEnd));
-    }
-  });
+  editor.addEventListener('pointerdown', e => {
+  const link = e.target.closest('.bible-link');
+  if (link) {
+    e.preventDefault();
+    e.stopPropagation();
+    editor.blur();
+    if (document.activeElement) document.activeElement.blur();
+  }
+});
+editor.addEventListener('click', e => {
+  const link = e.target.closest('.bible-link');
+  if (link) {
+    e.preventDefault();
+    e.stopPropagation();
+    editor.blur();
+    openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), Number(link.dataset.vStart), Number(link.dataset.vEnd));
+  }
+});
+
 
   const statusEl = document.getElementById('bibleStatus');
   try {
