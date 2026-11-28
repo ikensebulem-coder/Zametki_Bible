@@ -1,1 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Блокнот</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    :root { --note-size: 17px; }
+    * { box-sizing: border-box; font-family: Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; padding: 0; background: #f1f3f4; color: #202124; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #ffffff; padding: 8px 10px; border-bottom: 1px solid #dadce0; flex-shrink: 0; }
+    .note-select { flex: 1; min-width: 0; font-size: 15px; font-weight: bold; padding: 7px 8px; border: 1px solid #dadce0; border-radius: 8px; background: #f8f9fa; color: #202124; }
+    .icon-btn { background: #e8f0fe; color: #1a73e8; border: none; border-radius: 8px; padding: 8px 10px; font-size: 13px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+    .icon-btn.danger { background: #fce8e6; color: #d93025; }
+    .sub-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; padding: 6px 10px; border-bottom: 1px solid #e8eaed; font-size: 12px; flex-shrink: 0; }
+    .status-text { flex: 1; min-width: 0; color: #5f6368; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    .status-text.ready { color: #188038; }
+    .mode-tabs { display: flex; background: #f1f3f4; border-radius: 8px; padding: 2px; flex-shrink: 0; }
+    .tab-btn { border: none; background: transparent; padding: 6px 12px; font-size: 13px; font-weight: bold; border-radius: 6px; color: #5f6368; cursor: pointer; }
+    .tab-btn.active { background: #1a73e8; color: #ffffff; }
+    .workspace { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; touch-action: pan-y; }
+    textarea.note-input { width: 100%; height: 100%; border: none; outline: none; resize: none; padding: 12px 14px; font-size: var(--note-size); line-height: 1.38; background: #ffffff; color: #202124; }
+    .preview-pane { display: none; width: 100%; height: 100%; overflow-y: auto; padding: 12px 14px; font-size: var(--note-size); line-height: 1.42; background: #ffffff; white-space: pre-wrap; word-break: break-word; }
+    .bible-link { display: inline-block; color: #174ea6; background: #e8f0fe; border: 1px solid #aecbfa; font-weight: bold; padding: 0 5px; margin: 1px 0; border-radius: 5px; text-decoration: none; cursor: pointer; }
+    .bible-link:active { background: #d2e3fc; }
+    .sheet-backdrop { display: none; position: fixed; inset: 0; background: rgba(32,33,36,0.5); z-index: 9999; align-items: flex-end; justify-content: center; }
+    .sheet-box { background: #ffffff; width: 100%; max-width: 540px; max-height: 75dvh; border-radius: 16px 16px 0 0; padding: 14px 18px 24px; display: flex; flex-direction: column; box-shadow: 0 -4px 20px rgba(0,0,0,0.2); animation: slideUp 0.18s ease-out; }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .sheet-handle { width: 38px; height: 4px; background: #dadce0; border-radius: 4px; margin: 0 auto 10px; flex-shrink: 0; }
+    .sheet-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e8eaed; padding-bottom: 8px; margin-bottom: 10px; flex-shrink: 0; }
+    .sheet-title { font-size: 18px; font-weight: bold; color: #174ea6; }
+    .sheet-close { background: #f1f3f4; border: none; border-radius: 50%; width: 32px; height: 32px; font-size: 16px; font-weight: bold; color: #3c4043; cursor: pointer; }
+    .sheet-body { overflow-y: auto; font-size: var(--note-size); line-height: 1.4; color: #202124; -webkit-overflow-scrolling: touch; }
+    .v-num { font-weight: bold; color: #1a73e8; font-size: 0.75em; vertical-align: super; margin-right: 3px; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <select id="noteSelect" class="note-select" onchange="switchNote(this.value)"></select>
+    <button type="button" class="icon-btn" onclick="createNewNote()">+ Новая</button>
+    <button type="button" class="icon-btn danger" onclick="deleteCurrentNote()">Удалить</button>
+  </div>
 
+  <div class="sub-bar">
+    <div id="bibleStatus" class="status-text" onclick="document.getElementById('epubInput').click()">Нажмите, чтобы загрузить EPUB</div>
+    <input type="file" id="epubInput" accept=".epub" style="display:none">
+    <div class="mode-tabs">
+      <button type="button" id="tabEdit" class="tab-btn active" onclick="setMode('edit')">Писать</button>
+      <button type="button" id="tabRead" class="tab-btn" onclick="setMode('read')">Стихи</button>
+    </div>
+  </div>
+
+  <div id="workspace" class="workspace">
+    <textarea id="noteInput" class="note-input" placeholder="Пишите заметку...&#10;Например: Матфея 5:3, Псалом 22:1-3"></textarea>
+    <div id="previewPane" class="preview-pane"></div>
+  </div>
+
+  <div id="verseSheet" class="sheet-backdrop" onclick="closeSheet()">
+    <div class="sheet-box" onclick="event.stopPropagation()">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div id="sheetTitle" class="sheet-title">Стих</div>
+        <button type="button" class="sheet-close" onclick="closeSheet()">✕</button>
+      </div>
+      <div id="sheetBody" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <script src="notepad.js?v=1"></script>
+</body>
+</html>
