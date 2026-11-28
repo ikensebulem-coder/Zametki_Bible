@@ -365,3 +365,123 @@ function openVerseModal(bookId, bookName, chap, vStart, vEnd) {
 }
 
 function closeVerseModal() { document.getElementById('verseModal').style.display = 'none'; }
+function loadNotesList() {
+  try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) { notes = []; }
+  if (!notes.length) {
+    notes = [{ id: 'n_' + Date.now(), title: 'Заметка 1', text: '' }];
+  }
+  activeNoteId = localStorage.getItem(ACTIVE_NOTE_KEY) || notes.at(0).id;
+  if (!notes.some(n => n.id === activeNoteId)) activeNoteId = notes.at(0).id;
+  renderNoteSelect();
+  const active = notes.find(n => n.id === activeNoteId);
+  const editor = document.getElementById('noteEditor');
+  editor.innerText = active ? active.text : '';
+  highlightLiveEditor(false);
+}
+
+function saveNotesList() {
+  try {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+    localStorage.setItem(ACTIVE_NOTE_KEY, activeNoteId);
+  } catch (e) {}
+}
+
+function renderNoteSelect() {
+  const sel = document.getElementById('noteSelect');
+  sel.innerHTML = '';
+  notes.forEach(n => {
+    const opt = document.createElement('option');
+    opt.value = n.id;
+    opt.textContent = n.title;
+    if (n.id === activeNoteId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function switchNote(id) {
+  activeNoteId = id;
+  saveNotesList();
+  const active = notes.find(n => n.id === activeNoteId);
+  const editor = document.getElementById('noteEditor');
+  editor.innerText = active ? active.text : '';
+  highlightLiveEditor(false);
+}
+
+function createNewNote() {
+  const title = prompt('Название новой заметки:', 'Заметка ' + (notes.length + 1));
+  if (title === null) return;
+  const newNote = { id: 'n_' + Date.now(), title: title.trim() || ('Заметка ' + (notes.length + 1)), text: '' };
+  notes.unshift(newNote);
+  activeNoteId = newNote.id;
+  saveNotesList();
+  renderNoteSelect();
+  document.getElementById('noteEditor').innerHTML = '';
+}
+
+function deleteCurrentNote() {
+  const editor = document.getElementById('noteEditor');
+  if (notes.length <= 1) {
+    notes.at(0).text = '';
+    editor.innerHTML = '';
+    saveNotesList();
+    return;
+  }
+  if (!confirm('Удалить текущую заметку?')) return;
+  notes = notes.filter(n => n.id !== activeNoteId);
+  activeNoteId = notes.at(0).id;
+  saveNotesList();
+  renderNoteSelect();
+  editor.innerText = notes.at(0).text;
+  highlightLiveEditor(false);
+}
+
+async function initNotepad() {
+  applyFontSize(currentFontSize);
+  initPinchZoom();
+  loadNotesList();
+
+  const editor = document.getElementById('noteEditor');
+  editor.addEventListener('compositionstart', () => { isComposing = true; });
+  editor.addEventListener('compositionend', () => {
+    isComposing = false;
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active) { active.text = editor.innerText; saveNotesList(); }
+    highlightLiveEditor(true);
+  });
+  editor.addEventListener('input', () => {
+    if (isComposing) return;
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active) { active.text = editor.innerText; saveNotesList(); }
+    highlightLiveEditor(true);
+  });
+  editor.addEventListener('click', e => {
+    const link = e.target.closest('.bible-link');
+    if (link) {
+      e.preventDefault();
+      openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), Number(link.dataset.vStart), Number(link.dataset.vEnd));
+    }
+  });
+
+  const statusEl = document.getElementById('bibleStatus');
+  try {
+    const savedBible = await loadBibleFromDB();
+    if (savedBible && Object.keys(savedBible).length > 0) {
+      bibleData = savedBible;
+      statusEl.className = 'status-text ready';
+      statusEl.textContent = 'Библия готова (' + Object.keys(savedBible).length + ' кн.) ✓';
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    statusEl.textContent = 'Загрузка Библии...';
+    const resp = await fetch('./bible.epub');
+    if (!resp.ok) throw new Error('Файл bible.epub не найден');
+    const blob = await resp.blob();
+    await handleEpubUpload(blob);
+  } catch (err) {
+    statusEl.textContent = 'Ошибка: ' + err.message;
+  }
+}
+
+initNotepad();
