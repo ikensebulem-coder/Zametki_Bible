@@ -527,7 +527,7 @@ async function initNotepad() {
       e.preventDefault();
       e.stopPropagation();
       editor.blur();
-      openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), Number(link.dataset.vStart), Number(link.dataset.vEnd));
+      openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), link.dataset.versesSpec);
     }
   });
 
