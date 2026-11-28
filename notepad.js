@@ -745,23 +745,30 @@ async function initNotepad() {
     if (active) { active.text = editor.innerText; saveAllData(); }
   });
   editor.addEventListener('blur', () => { highlightLiveEditor(); });
-  let tapStartX = 0, tapStartY = 0, tapTime = 0;
+    let tapStartX = 0, tapStartY = 0, tapTime = 0, tapOnLink = null;
   editor.addEventListener('pointerdown', e => {
     tapStartX = e.clientX;
     tapStartY = e.clientY;
     tapTime = Date.now();
+    tapOnLink = e.target.closest('.bible-link');
+    if (tapOnLink && document.activeElement !== editor) {
+      e.preventDefault();
+    }
   });
   editor.addEventListener('click', e => {
-    const link = e.target.closest('.bible-link');
+    const link = e.target.closest('.bible-link') || tapOnLink;
     const moved = Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY) > 10;
     const isQuickTap = (Date.now() - tapTime) < 350 && !moved;
-    if (link && isQuickTap && document.activeElement !== editor) {
+    if (link && isQuickTap) {
       e.preventDefault();
       e.stopPropagation();
       editor.blur();
+      if (document.activeElement) document.activeElement.blur();
       openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), link.dataset.versesSpec);
     }
+    tapOnLink = null;
   });
+
 
   let lastViewH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
   const onViewportResize = () => {
