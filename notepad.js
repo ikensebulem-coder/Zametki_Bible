@@ -255,7 +255,23 @@ BOOKS.forEach(b => {
   });
 });
 BOOK_PATTERNS.sort((a, b) => b.length - a.length);
-const REF_REGEX = new RegExp('(?<![А-Яа-яЁё0-9])(' + BOOK_PATTERNS.join('|') + ')\\.?\\s+(\\d+)\\s*:\\s*(\\d+)(?:\\s*[-–—]\\s*(\\d+))?', 'gi');
+const REF_REGEX = new RegExp('(?<![А-Яа-яЁё0-9])(' + BOOK_PATTERNS.join('|') + ')\\.?\\s+(\\d+)\\s*:\\s*(\\d+(?:\\s*[-–—]\\s*\\d+)?(?:\\s*[,;]\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?)*)', 'gi');
+
+function parseVersesSpec(specStr) {
+  const list = [];
+  String(specStr || '').split(/[,;]/).forEach(part => {
+    const clean = part.trim();
+    if (!clean) return;
+    const m = clean.match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+    if (!m) return;
+    const start = Number(m.at(1));
+    const end = m.at(2) ? Number(m.at(2)) : start;
+    for (let v = start; v <= Math.max(start, end); v++) {
+      if (!list.includes(v)) list.push(v);
+    }
+  });
+  return list;
+}
 
 function getCaretOffset(el) {
   const sel = window.getSelection();
@@ -339,12 +355,50 @@ function highlightLiveEditor(keepCaret) {
   if (keepCaret) setCaretOffset(editor, caretPos);
 }
 
-function openVerseModal(bookId, bookName, chap, vStart, vEnd) {
+function highlightLiveEditor(keepCaret) {
+  const editor = document.getElementById('noteEditor');
+  const caretPos = keepCaret ? getCaretOffset(editor) : -1;
+  const raw = editor.innerText;
+  editor.innerHTML = '';
+  let lastIndex = 0;
+  REF_REGEX.lastIndex = 0;
+  let match;
+  while ((match = REF_REGEX.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      editor.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
+    }
+    const fullText = match.at(0);
+    const bookRaw = match.at(1).toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+    const book = BOOK_LOOKUP.get(bookRaw);
+    const chap = Number(match.at(2));
+    const versesSpec = match.at(3);
+    if (book) {
+      const link = document.createElement('span');
+      link.className = 'bible-link';
+      link.contentEditable = 'false';
+      link.textContent = fullText;
+      link.dataset.bookId = String(book.id);
+      link.dataset.bookName = book.names.at(0);
+      link.dataset.chap = String(chap);
+      link.dataset.versesSpec = versesSpec;
+      editor.appendChild(link);
+    } else {
+      editor.appendChild(document.createTextNode(fullText));
+    }
+    lastIndex = REF_REGEX.lastIndex;
+  }
+  if (lastIndex < raw.length) {
+    editor.appendChild(document.createTextNode(raw.slice(lastIndex)));
+  }
+  if (keepCaret) setCaretOffset(editor, caretPos);
+}
+
+function openVerseModal(bookId, bookName, chap, versesSpec) {
   const modal = document.getElementById('verseModal');
   const titleEl = document.getElementById('modalTitle');
   const bodyEl = document.getElementById('modalBody');
-  const rangeLabel = vEnd > vStart ? (vStart + '–' + vEnd) : String(vStart);
-  titleEl.textContent = bookName + ' ' + chap + ':' + rangeLabel;
+  const cleanSpec = String(versesSpec || '').replace(/\s+/g, ' ').trim();
+  titleEl.textContent = bookName + ' ' + chap + ':' + cleanSpec;
   bodyEl.innerHTML = '';
   if (!bibleData) {
     bodyEl.textContent = 'Библия ещё загружается...';
@@ -353,8 +407,9 @@ function openVerseModal(bookId, bookName, chap, vStart, vEnd) {
     if (!chapObj) {
       bodyEl.textContent = 'Глава не найдена в загруженном файле.';
     } else {
+      const verseNums = parseVersesSpec(cleanSpec);
       let found = 0;
-      for (let v = vStart; v <= vEnd; v++) {
+      verseNums.forEach(v => {
         if (chapObj[v]) {
           const p = document.createElement('div');
           p.style.marginBottom = '6px';
@@ -366,7 +421,7 @@ function openVerseModal(bookId, bookName, chap, vStart, vEnd) {
           bodyEl.appendChild(p);
           found++;
         }
-      }
+      });
       if (!found) bodyEl.textContent = 'Стих не найден.';
     }
   }
