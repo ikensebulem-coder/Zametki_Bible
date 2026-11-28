@@ -1,4 +1,4 @@
-const DB_NAME = 'BibleNotepadDB_v8';
+const DB_NAME = 'BibleNotepadDB_v9';
 const STORE_NAME = 'bibleStore';
 const NOTES_KEY = 'bible_notes_list_v1';
 const ACTIVE_NOTE_KEY = 'bible_active_note_v1';
@@ -43,7 +43,6 @@ const BOOKS = [
   { id: 63, names: ['2 Иоанна', '2 Ин', '2Ин'] }, { id: 64, names: ['3 Иоанна', '3 Ин', '3Ин'] },
   { id: 65, names: ['Иуды', 'Иуд'] }, { id: 66, names: ['Откровение', 'Откр', 'Отк'] }
 ];
-
 
 let bibleData = null;
 let notes = [];
@@ -147,21 +146,45 @@ async function readZipEntryText(zipObj, entry) {
   return '';
 }
 
-function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
+function detectBookIdByText(rawTitle) {
+  const clean = String(rawTitle || '').toLowerCase().replace(/[«»"'.:,()]/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const b of BOOKS) {
+    for (const n of b.names) {
+      const k = n.toLowerCase().replace(/\./g, '').trim();
+      if (clean === k || clean.startsWith(k + ' ') || clean.includes(' ' + k + ' ')) return b.id;
+    }
+  }
+  return 0;
+}
+
+function parseChapterHtml(htmlStr, fallbackBookId, fallbackChap, db) {
   const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
-  if (!db[bookId]) db[bookId] = {};
-  const verseNodes = doc.querySelectorAll('[id^="v"], [id*="verse"]');
+  const titleText = (doc.querySelector('title')?.textContent || '') + ' ' + (doc.querySelector('h1, header')?.textContent || '');
+  const detectedBook = detectBookIdByText(titleText);
+  const bId = detectedBook || fallbackBookId;
+  const chapMatch = titleText.match(/(\d+)\s*$/);
+  const cNum = chapMatch ? Number(chapMatch.at(1)) : fallbackChap;
+
+  if (!bId) return;
+  if (!db[bId]) db[bId] = {};
+
+  const verseNodes = doc.querySelectorAll('[id^="v"], [id*="verse"], span.vl, a.vl');
   verseNodes.forEach(node => {
-    let b = bookId, c = fallbackChap, v = 0;
-    const m1 = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
-    const m8 = node.id.match(/^v(\d{2})(\d{3})(\d{3})/);
-    const m2 = node.id.match(/chapter(\d+)_verse(\d+)/i);
-    const m3 = node.id.match(/^v(\d+)-(\d+)$/);
+    let b = bId, c = cNum, v = 0;
+    const idStr = node.id || '';
+    const m1 = idStr.match(/^v(\d+)-(\d+)-(\d+)/);
+    const m8 = idStr.match(/^v(\d{2})(\d{3})(\d{3})/);
+    const m2 = idStr.match(/chapter(\d+)_verse(\d+)/i);
+    const m3 = idStr.match(/^v(\d+)-(\d+)$/);
     if (m1) { b = Number(m1.at(1)); c = Number(m1.at(2)); v = Number(m1.at(3)); }
     else if (m8) { b = Number(m8.at(1)); c = Number(m8.at(2)); v = Number(m8.at(3)); }
     else if (m2) { c = Number(m2.at(1)); v = Number(m2.at(2)); }
     else if (m3) { c = Number(m3.at(1)); v = Number(m3.at(2)); }
-    else return;
+    else {
+      const numTxt = node.textContent.trim().match(/^(\d+)$/);
+      if (numTxt) v = Number(numTxt.at(1));
+    }
+    if (!v) return;
 
     if (!db[b]) db[b] = {};
     if (!db[b][c]) db[b][c] = {};
@@ -169,24 +192,26 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
     if (!p) return;
     if (!p.textContent.trim() && p.nextElementSibling) p = p.nextElementSibling;
     const clone = p.cloneNode(true);
-    const target = clone.querySelector('#' + CSS.escape(node.id));
-    if (target) {
-      let cur = target;
-      while (cur && cur !== clone) {
-        while (cur.previousSibling) cur.previousSibling.remove();
-        cur = cur.parentElement;
-      }
-    }
-    clone.querySelectorAll('[id^="v"], [id*="verse"]').forEach(el => {
-      if (el.id && el.id !== node.id) {
-        let cur = el;
+    if (idStr) {
+      const target = clone.querySelector('#' + CSS.escape(idStr));
+      if (target) {
+        let cur = target;
         while (cur && cur !== clone) {
-          while (cur.nextSibling) cur.nextSibling.remove();
+          while (cur.previousSibling) cur.previousSibling.remove();
           cur = cur.parentElement;
         }
-        el.remove();
       }
-    });
+      clone.querySelectorAll('[id^="v"], [id*="verse"]').forEach(el => {
+        if (el.id && el.id !== idStr) {
+          let cur = el;
+          while (cur && cur !== clone) {
+            while (cur.nextSibling) cur.nextSibling.remove();
+            cur = cur.parentElement;
+          }
+          el.remove();
+        }
+      });
+    }
     clone.querySelectorAll('a, sup, .fn, .mr, .vl, .cl, [id^="v"], [id*="verse"]').forEach(el => el.remove());
     const text = clone.textContent.replace(/\s+/g, ' ').trim();
     if (text) db[b][c][v] = db[b][c][v] ? (db[b][c][v] + ' ' + text) : text;
@@ -196,41 +221,27 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
 async function handleEpubUpload(file) {
   const statusEl = document.getElementById('bibleStatus');
   statusEl.className = 'status-text';
-  statusEl.textContent = 'Чтение оглавления...';
+  statusEl.textContent = 'Чтение Библии...';
   try {
     const zipObj = await unzipEpubEntries(file);
-    const navEntry = Array.from(zipObj.entriesMap.values()).find(e => e.name.endsWith('biblebooknav.xhtml'));
-    if (!navEntry) throw new Error('Не найдено оглавление Библии');
-    const navHtml = await readZipEntryText(zipObj, navEntry);
-    const navDoc = new DOMParser().parseFromString(navHtml, 'text/html');
-    const bookLinks = Array.from(navDoc.querySelectorAll('a[href]'));
-    const bookBaseMap = new Map();
-    bookLinks.forEach((a, idx) => {
-      const href = a.getAttribute('href') || '';
-      const m = href.match(/(1001061\d+)\.xhtml/i);
-      if (m && idx < 66) bookBaseMap.set(m.at(1), idx + 1);
-    });
-
     const db = {};
-    const allFiles = Array.from(zipObj.entriesMap.values()).filter(e => {
-      const m = e.name.match(/(1001061\d+)(?:-split(\d+))?\.xhtml$/i);
-      return m && bookBaseMap.has(m.at(1));
-    });
+    const allFiles = Array.from(zipObj.entriesMap.values()).filter(e => /10010611\d\d(?:-split\d+)?\.xhtml$/i.test(e.name));
+    if (!allFiles.length) throw new Error('Файлы глав не найдены');
 
     for (let i = 0; i < allFiles.length; i++) {
       const entry = allFiles.at(i);
-      const m = entry.name.match(/(1001061\d+)(?:-split(\d+))?\.xhtml$/i);
-      const bookId = bookBaseMap.get(m.at(1));
-      const chap = m.at(2) ? Number(m.at(2)) : 1;
+      const m = entry.name.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
+      const fallbackBook = Number(m.at(1)) - 104;
+      const fallbackChap = m.at(2) ? Number(m.at(2)) : 1;
       const html = await readZipEntryText(zipObj, entry);
-      parseChapterHtml(html, bookId, chap, db);
+      parseChapterHtml(html, fallbackBook, fallbackChap, db);
       if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / allFiles.length) * 100)}%`;
     }
 
     await saveBibleToDB(db);
     bibleData = db;
     statusEl.className = 'status-text ready';
-    statusEl.textContent = 'Библия готова ✓';
+    statusEl.textContent = `Библия готова (${Object.keys(db).length} кн.) ✓`;
     if (currentMode === 'read') renderPreview();
   } catch (err) {
     statusEl.textContent = 'Ошибка EPUB: ' + err.message;
@@ -421,7 +432,7 @@ async function initNotepad() {
     if (savedBible && Object.keys(savedBible).length > 0) {
       bibleData = savedBible;
       statusEl.className = 'status-text ready';
-      statusEl.textContent = 'Библия готова ✓';
+      statusEl.textContent = `Библия готова (${Object.keys(savedBible).length} кн.) ✓`;
       return;
     }
   } catch (e) {}
