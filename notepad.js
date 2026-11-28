@@ -1,4 +1,4 @@
-const DB_NAME = 'BibleNotepadDB_v4';
+const DB_NAME = 'BibleNotepadDB_v6';
 const STORE_NAME = 'bibleStore';
 const NOTES_KEY = 'bible_notes_list_v1';
 const ACTIVE_NOTE_KEY = 'bible_active_note_v1';
@@ -146,7 +146,7 @@ async function unzipEpubEntries(blob) {
   if (eocd === -1) throw new Error('Неверный формат EPUB');
   const totalEntries = view.getUint16(eocd + 10, true);
   let cdOffset = view.getUint32(eocd + 16, true);
-  const entries = [];
+  const entriesMap = new Map();
   for (let i = 0; i < totalEntries; i++) {
     if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
     const method = view.getUint16(cdOffset + 10, true);
@@ -157,14 +157,13 @@ async function unzipEpubEntries(blob) {
     const localOffset = view.getUint32(cdOffset + 42, true);
     const name = dec.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
     cdOffset += 46 + nameLen + extraLen + commentLen;
-    if (/10010611(0[5-9]|[1-6]\d|70)(?:-split\d+)?\.xhtml$/i.test(name)) {
-      entries.push({ name, method, compSize, localOffset });
-    }
+    entriesMap.set(name, { name, method, compSize, localOffset });
   }
-  return { view, bytes, dec, entries };
+  return { view, bytes, dec, entriesMap };
 }
 
 async function readZipEntryText(zipObj, entry) {
+  if (!entry) return '';
   const { view, bytes, dec } = zipObj;
   const nameLen = view.getUint16(entry.localOffset + 26, true);
   const extraLen = view.getUint16(entry.localOffset + 28, true);
@@ -182,24 +181,71 @@ async function readZipEntryText(zipObj, entry) {
   return '';
 }
 
+function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
+  const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
+  if (!db[bookId]) db[bookId] = {};
+  const verseNodes = doc.querySelectorAll('[id^="v"], [id*="verse"]');
+  verseNodes.forEach(node => {
+    let c = fallbackChap, v = 0;
+    const m1 = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
+    const m2 = node.id.match(/chapter(\d+)_verse(\d+)/i);
+    const m3 = node.id.match(/^v(\d+)-(\d+)$/);
+    if (m1) { c = Number(m1.at(2)); v = Number(m1.at(3)); }
+    else if (m2) { c = Number(m2.at(1)); v = Number(m2.at(2)); }
+    else if (m3) { c = Number(m3.at(1)); v = Number(m3.at(2)); }
+    else return;
+
+    if (!db[bookId][c]) db[bookId][c] = {};
+    let p = node.closest('p, div.p, li, span.verse') || node.parentElement;
+    if (!p) return;
+    if (!p.textContent.trim() && p.nextElementSibling) p = p.nextElementSibling;
+    const clone = p.cloneNode(true);
+    clone.querySelectorAll('a, sup, .fn, .mr, [id^="v"], [id*="verse"]').forEach(el => {
+      if (el.id && el.id !== node.id && (el.id.startsWith('v') || el.id.includes('verse'))) {
+        let sib = el.nextSibling;
+        while (sib) { const next = sib.nextSibling; sib.remove(); sib = next; }
+      }
+      el.remove();
+    });
+    const text = clone.textContent.replace(/\s+/g, ' ').trim();
+    if (text) db[bookId][c][v] = db[bookId][c][v] ? (db[bookId][c][v] + ' ' + text) : text;
+  });
+}
+
 async function handleEpubUpload(file) {
   const statusEl = document.getElementById('bibleStatus');
   statusEl.className = 'status-text';
-  statusEl.textContent = 'Чтение EPUB...';
+  statusEl.textContent = 'Чтение оглавления...';
   try {
     const zipObj = await unzipEpubEntries(file);
-    const files = zipObj.entries;
-    if (!files.length) throw new Error('Файлы книг не найдены');
+    const navEntry = Array.from(zipObj.entriesMap.values()).find(e => e.name.endsWith('biblebooknav.xhtml'));
+    if (!navEntry) throw new Error('Не найдено оглавление Библии');
+    const navHtml = await readZipEntryText(zipObj, navEntry);
+    const navDoc = new DOMParser().parseFromString(navHtml, 'text/html');
+    const bookLinks = Array.from(navDoc.querySelectorAll('a[href]'));
+    const bookBaseMap = new Map();
+    bookLinks.forEach((a, idx) => {
+      const href = a.getAttribute('href') || '';
+      const m = href.match(/(1001061\d+)\.xhtml/i);
+      if (m && idx < 66) bookBaseMap.set(m.at(1), idx + 1);
+    });
+
     const db = {};
-    for (let i = 0; i < files.length; i++) {
-      const entry = files.at(i);
-      const match = entry.name.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
-      const bookId = Number(match.at(1)) - 104;
-      const chap = match.at(2) ? Number(match.at(2)) : 1;
+    const allFiles = Array.from(zipObj.entriesMap.values()).filter(e => {
+      const m = e.name.match(/(1001061\d+)(?:-split(\d+))?\.xhtml$/i);
+      return m && bookBaseMap.has(m.at(1));
+    });
+
+    for (let i = 0; i < allFiles.length; i++) {
+      const entry = allFiles.at(i);
+      const m = entry.name.match(/(1001061\d+)(?:-split(\d+))?\.xhtml$/i);
+      const bookId = bookBaseMap.get(m.at(1));
+      const chap = m.at(2) ? Number(m.at(2)) : 1;
       const html = await readZipEntryText(zipObj, entry);
       parseChapterHtml(html, bookId, chap, db);
-      if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / files.length) * 100)}%`;
+      if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / allFiles.length) * 100)}%`;
     }
+
     await saveBibleToDB(db);
     bibleData = db;
     statusEl.className = 'status-text ready';
