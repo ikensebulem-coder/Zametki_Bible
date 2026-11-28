@@ -103,4 +103,13 @@
         <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="exportNotesBackup()">📤 Сохранить копию (Диск / Файл)</button>
         <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="document.getElementById('importFile').click()">📥 Восстановить из файла</button>
         <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importNotesBackup(this)">
-        <button type="button" class="icon-btn" style="padding:9px;font-size:13px;" onclick="resetAllFontSizes()">🔤 Сбросить размер шрифта</button>
+        <button type="button" class="icon-btn" style="padding:9px;font-size:13px;" onclick="resetAllFontSizes()">🔤 Сбросить размер шрифта</button>        <div id="settingsInfo" style="font-size:12px;color:var(--sub);text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="bible_data.js" onerror="window.EMBEDDED_BIBLE=null"></script>
+  <script src="notepad.js?v=60"></script>
+</body>
+</html>
+
