@@ -1,1 +1,348 @@
+const DB_NAME = 'BibleNotepadDB_v1';
+const STORE_NAME = 'bibleStore';
+const NOTES_KEY = 'bible_notes_list_v1';
+const ACTIVE_NOTE_KEY = 'bible_active_note_v1';
+const FONT_SIZE_KEY = 'bible_note_font_size_v1';
 
+const BOOKS = [
+  { id: 1, names: ['Бытие', 'Быт'] }, { id: 2, names: ['Исход', 'Исх'] },
+  { id: 3, names: ['Левит', 'Лев'] }, { id: 4, names: ['Числа', 'Чис'] },
+  { id: 5, names: ['Второзаконие', 'Втор'] }, { id: 6, names: ['Иисус Навин', 'Нав'] },
+  { id: 7, names: ['Судьи', 'Суд'] }, { id: 8, names: ['Руфь', 'Руф'] },
+  { id: 9, names: ['1 Самуила', '1 Царств', '1 Сам', '1 Цар'] },
+  { id: 10, names: ['2 Самуила', '2 Царств', '2 Сам', '2 Цар'] },
+  { id: 11, names: ['1 Царей', '3 Царств', '1 Цар', '3 Цар'] },
+  { id: 12, names: ['2 Царей', '4 Царств', '2 Цар', '4 Цар'] },
+  { id: 13, names: ['1 Летопись', '1 Паралипоменон', '1 Лет', '1 Пар'] },
+  { id: 14, names: ['2 Летопись', '2 Паралипоменон', '2 Лет', '2 Пар'] },
+  { id: 15, names: ['Ездра', 'Езд'] }, { id: 16, names: ['Неемия', 'Неем'] },
+  { id: 17, names: ['Эсфирь', 'Есфирь', 'Есф'] }, { id: 18, names: ['Иов'] },
+  { id: 19, names: ['Псалмы', 'Псалом', 'Псалтирь', 'Пс'] }, { id: 20, names: ['Притчи', 'Притч', 'Пр'] },
+  { id: 21, names: ['Экклезиаст', 'Екклесиаст', 'Эккл', 'Еккл'] },
+  { id: 22, names: ['Песнь Соломона', 'Песня Песней', 'Песн'] },
+  { id: 23, names: ['Исайя', 'Исаия', 'Ис'] }, { id: 24, names: ['Иеремия', 'Иер'] },
+  { id: 25, names: ['Плач Иеремии', 'Плач'] }, { id: 26, names: ['Иезекииль', 'Иез'] },
+  { id: 27, names: ['Даниил', 'Дан'] }, { id: 28, names: ['Осия', 'Ос'] },
+  { id: 29, names: ['Иоиль', 'Иоил'] }, { id: 30, names: ['Амос', 'Ам'] },
+  { id: 31, names: ['Авдий', 'Авд'] }, { id: 32, names: ['Иона', 'Ион'] },
+  { id: 33, names: ['Михей', 'Мих'] }, { id: 34, names: ['Наум'] },
+  { id: 35, names: ['Аввакум', 'Авв'] }, { id: 36, names: ['Софония', 'Соф'] },
+  { id: 37, names: ['Аггей', 'Агг'] }, { id: 38, names: ['Захария', 'Зах'] },
+  { id: 39, names: ['Малахия', 'Мал'] }, { id: 40, names: ['Матфея', 'Матфей', 'Мф', 'Матф'] },
+  { id: 41, names: ['Марка', 'Марк', 'Мк'] }, { id: 42, names: ['Луки', 'Лука', 'Лк'] },
+  { id: 43, names: ['Иоанна', 'Иоанн', 'Ин'] }, { id: 44, names: ['Деяния', 'Деян'] },
+  { id: 45, names: ['Римлянам', 'Рим'] }, { id: 46, names: ['1 Коринфянам', '1 Кор'] },
+  { id: 47, names: ['2 Коринфянам', '2 Кор'] }, { id: 48, names: ['Галатам', 'Гал'] },
+  { id: 49, names: ['Эфесянам', 'Ефесянам', 'Эф', 'Еф'] }, { id: 50, names: ['Филиппийцам', 'Флп'] },
+  { id: 51, names: ['Колоссянам', 'Кол'] }, { id: 52, names: ['1 Фессалоникийцам', '1 Фес'] },
+  { id: 53, names: ['2 Фессалоникийцам', '2 Фес'] }, { id: 54, names: ['1 Тимофею', '1 Тим'] },
+  { id: 55, names: ['2 Тимофею', '2 Тим'] }, { id: 56, names: ['Титу', 'Тит'] },
+  { id: 57, names: ['Филимону', 'Флм'] }, { id: 58, names: ['Евреям', 'Евр'] },
+  { id: 59, names: ['Иакова', 'Иак'] }, { id: 60, names: ['1 Петра', '1 Пет'] },
+  { id: 61, names: ['2 Петра', '2 Пет'] }, { id: 62, names: ['1 Иоанна', '1 Ин'] },
+  { id: 63, names: ['2 Иоанна', '2 Ин'] }, { id: 64, names: ['3 Иоанна', '3 Ин'] },
+  { id: 65, names: ['Иуды', 'Иуд'] }, { id: 66, names: ['Откровение', 'Откр'] }
+];
+
+let bibleData = null;
+let notes = [];
+let activeNoteId = null;
+let currentMode = 'edit';
+let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 17;
+
+function applyFontSize(size) {
+  currentFontSize = Math.min(28, Math.max(14, size));
+  document.documentElement.style.setProperty('--note-size', currentFontSize.toFixed(1) + 'px');
+  try { localStorage.setItem(FONT_SIZE_KEY, String(currentFontSize)); } catch (e) {}
+}
+
+function initPinchZoom() {
+  const area = document.getElementById('workspace');
+  let startDist = 0, startSize = currentFontSize;
+  const getDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  area.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) { startDist = getDist(e.touches); startSize = currentFontSize; }
+  }, { passive: true });
+  area.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && startDist > 0) {
+      e.preventDefault();
+      applyFontSize(startSize * (getDist(e.touches) / startDist));
+    }
+  }, { passive: false });
+}
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveBibleToDB(data) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(data, 'verses');
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadBibleFromDB() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get('verses');
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
+  const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
+  const verseNodes = doc.querySelectorAll('[id^="v"]');
+  verseNodes.forEach(node => {
+    const m = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
+    if (!m) return;
+    const b = Number(m[1]), c = Number(m[2]), v = Number(m[3]);
+    if (!db[b]) db[b] = {};
+    if (!db[b][c]) db[b][c] = {};
+    let p = node.closest('p, div, span.verse') || node.parentElement;
+    if (!p) return;
+    const clone = p.cloneNode(true);
+    clone.querySelectorAll('a, sup, .fn, .mr, [id^="v"]').forEach(el => {
+      if (el.id && el.id.startsWith('v') && el.id !== node.id) {
+        let sib = el.nextSibling;
+        while (sib) { const next = sib.nextSibling; sib.remove(); sib = next; }
+      }
+      el.remove();
+    });
+    const text = clone.textContent.replace(/\s+/g, ' ').trim();
+    if (text && !db[b][c][v]) db[b][c][v] = text;
+  });
+}
+
+async function handleEpubUpload(file) {
+  const statusEl = document.getElementById('bibleStatus');
+  statusEl.className = 'status-text';
+  statusEl.textContent = 'Чтение EPUB...';
+  try {
+    const zip = await JSZip.loadAsync(file);
+    const db = {};
+    const files = Object.keys(zip.files).filter(name => /10010611(0[5-9]|[1-6]\d|70)(?:-split\d+)?\.xhtml$/i.test(name));
+    if (!files.length) throw new Error('Файлы книг не найдены');
+    for (let i = 0; i < files.length; i++) {
+      const fName = files[i];
+      const match = fName.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
+      const bookId = Number(match[1]) - 104;
+      const chap = match[2] ? Number(match[2]) : 1;
+      const html = await zip.files[fName].async('string');
+      parseChapterHtml(html, bookId, chap, db);
+      if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / files.length) * 100)}%`;
+    }
+    await saveBibleToDB(db);
+    bibleData = db;
+    statusEl.className = 'status-text ready';
+    statusEl.textContent = 'Библия загружена ✓';
+    if (currentMode === 'read') renderPreview();
+  } catch (err) {
+    statusEl.textContent = 'Ошибка EPUB (нажмите для повтора)';
+    alert('Не удалось прочитать EPUB: ' + err.message);
+  }
+}
+
+const BOOK_LOOKUP = new Map();
+const BOOK_PATTERNS = [];
+BOOKS.forEach(b => {
+  b.names.forEach(n => {
+    const key = n.toLowerCase().replace(/\./g, '').trim();
+    BOOK_LOOKUP.set(key, b);
+    BOOK_PATTERNS.push(n.replace(/\s+/g, '\\s+').replace(/\./g, '\\.?'));
+  });
+});
+BOOK_PATTERNS.sort((a, b) => b.length - a.length);
+const REF_REGEX = new RegExp(`(?<![А-Яа-яЁё0-9])(${BOOK_PATTERNS.join('|')})\\.?\\s+(\\d+)\\s*:\\s*(\\d+)(?:\\s*[-–—]\\s*(\\d+))?`, 'gi');
+
+function renderPreview() {
+  const pane = document.getElementById('previewPane');
+  const raw = document.getElementById('noteInput').value;
+  pane.innerHTML = '';
+  let lastIndex = 0;
+  REF_REGEX.lastIndex = 0;
+  let match;
+  while ((match = REF_REGEX.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      pane.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
+    }
+    const bookRaw = match[1].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+    const book = BOOK_LOOKUP.get(bookRaw);
+    const chap = Number(match[2]);
+    const vStart = Number(match[3]);
+    const vEnd = match[4] ? Number(match[4]) : vStart;
+    if (book) {
+      const link = document.createElement('span');
+      link.className = 'bible-link';
+      link.textContent = match[0];
+      link.onclick = () => openVerseSheet(book, chap, vStart, vEnd);
+      pane.appendChild(link);
+    } else {
+      pane.appendChild(document.createTextNode(match[0]));
+    }
+    lastIndex = REF_REGEX.lastIndex;
+  }
+  if (lastIndex < raw.length) {
+    pane.appendChild(document.createTextNode(raw.slice(lastIndex)));
+  }
+}
+
+function openVerseSheet(book, chap, vStart, vEnd) {
+  const sheet = document.getElementById('verseSheet');
+  const titleEl = document.getElementById('sheetTitle');
+  const bodyEl = document.getElementById('sheetBody');
+  const rangeLabel = vEnd > vStart ? `${vStart}–${vEnd}` : `${vStart}`;
+  titleEl.textContent = `${book.names[0]} ${chap}:${rangeLabel}`;
+  bodyEl.innerHTML = '';
+  if (!bibleData) {
+    bodyEl.textContent = 'Сначала загрузите EPUB-файл Библии (нажмите на надпись сверху).';
+  } else {
+    const chapObj = bibleData[book.id] && bibleData[book.id][chap];
+    if (!chapObj) {
+      bodyEl.textContent = 'Глава не найдена в загруженном файле.';
+    } else {
+      let found = 0;
+      for (let v = vStart; v <= vEnd; v++) {
+        if (chapObj[v]) {
+          const p = document.createElement('div');
+          p.style.marginBottom = '6px';
+          const num = document.createElement('span');
+          num.className = 'v-num';
+          num.textContent = v;
+          p.appendChild(num);
+          p.appendChild(document.createTextNode(chapObj[v]));
+          bodyEl.appendChild(p);
+          found++;
+        }
+      }
+      if (!found) bodyEl.textContent = 'Стих не найден.';
+    }
+  }
+  sheet.style.display = 'flex';
+}
+
+function closeSheet() { document.getElementById('verseSheet').style.display = 'none'; }
+
+function setMode(mode) {
+  currentMode = mode;
+  const input = document.getElementById('noteInput');
+  const preview = document.getElementById('previewPane');
+  const tabEdit = document.getElementById('tabEdit');
+  const tabRead = document.getElementById('tabRead');
+  if (mode === 'read') {
+    renderPreview();
+    input.style.display = 'none';
+    preview.style.display = 'block';
+    tabRead.classList.add('active');
+    tabEdit.classList.remove('active');
+  } else {
+    preview.style.display = 'none';
+    input.style.display = 'block';
+    tabEdit.classList.add('active');
+    tabRead.classList.remove('active');
+  }
+}
+
+function loadNotesList() {
+  try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) { notes = []; }
+  if (!notes.length) {
+    notes = [{ id: 'n_' + Date.now(), title: 'Заметка 1', text: '' }];
+  }
+  activeNoteId = localStorage.getItem(ACTIVE_NOTE_KEY) || notes[0].id;
+  if (!notes.some(n => n.id === activeNoteId)) activeNoteId = notes[0].id;
+  renderNoteSelect();
+  const active = notes.find(n => n.id === activeNoteId);
+  document.getElementById('noteInput').value = active ? active.text : '';
+}
+
+function saveNotesList() {
+  try {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+    localStorage.setItem(ACTIVE_NOTE_KEY, activeNoteId);
+  } catch (e) {}
+}
+
+function renderNoteSelect() {
+  const sel = document.getElementById('noteSelect');
+  sel.innerHTML = '';
+  notes.forEach(n => {
+    const opt = document.createElement('option');
+    opt.value = n.id;
+    opt.textContent = n.title;
+    if (n.id === activeNoteId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function switchNote(id) {
+  activeNoteId = id;
+  saveNotesList();
+  const active = notes.find(n => n.id === activeNoteId);
+  document.getElementById('noteInput').value = active ? active.text : '';
+  if (currentMode === 'read') renderPreview();
+}
+
+function createNewNote() {
+  const title = prompt('Название новой заметки:', `Заметка ${notes.length + 1}`);
+  if (title === null) return;
+  const newNote = { id: 'n_' + Date.now(), title: title.trim() || `Заметка ${notes.length + 1}`, text: '' };
+  notes.unshift(newNote);
+  activeNoteId = newNote.id;
+  saveNotesList();
+  renderNoteSelect();
+  document.getElementById('noteInput').value = '';
+  setMode('edit');
+}
+
+function deleteCurrentNote() {
+  if (notes.length <= 1) {
+    notes[0].text = '';
+    document.getElementById('noteInput').value = '';
+    saveNotesList();
+    if (currentMode === 'read') renderPreview();
+    return;
+  }
+  if (!confirm('Удалить текущую заметку?')) return;
+  notes = notes.filter(n => n.id !== activeNoteId);
+  activeNoteId = notes[0].id;
+  saveNotesList();
+  renderNoteSelect();
+  document.getElementById('noteInput').value = notes[0].text;
+  if (currentMode === 'read') renderPreview();
+}
+
+async function initNotepad() {
+  applyFontSize(currentFontSize);
+  initPinchZoom();
+  loadNotesList();
+
+  document.getElementById('noteInput').addEventListener('input', e => {
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active) { active.text = e.target.value; saveNotesList(); }
+  });
+
+  document.getElementById('epubInput').addEventListener('change', e => {
+    if (e.target.files && e.target.files[0]) handleEpubUpload(e.target.files[0]);
+  });
+
+  try {
+    const savedBible = await loadBibleFromDB();
+    if (savedBible && Object.keys(savedBible).length > 0) {
+      bibleData = savedBible;
+      const statusEl = document.getElementById('bibleStatus');
+      statusEl.className = 'status-text ready';
+      statusEl.textContent = 'Библия готова ✓';
+    }
+  } catch (e) {}
+}
+
+initNotepad();
