@@ -367,6 +367,137 @@ function openVerseModal(bookId, bookName, chap, versesSpec) {
 
 function closeVerseModal() { document.getElementById('verseModal').style.display = 'none'; }
 
+let isSearchFromEditor = false;
+let savedEditorCaret = -1;
+
+function openBibleSearchModal(fromEditor) {
+  isSearchFromEditor = Boolean(fromEditor);
+  if (isSearchFromEditor) {
+    const editor = document.getElementById('noteEditor');
+    savedEditorCaret = getCaretOffset(editor);
+  }
+  const modal = document.getElementById('searchModal');
+  const input = document.getElementById('bibleSearchInput');
+  modal.style.display = 'flex';
+  setTimeout(() => { input.focus(); input.select(); }, 50);
+  if (input.value.trim()) runBibleSearch(input.value);
+}
+
+function closeBibleSearchModal() {
+  document.getElementById('searchModal').style.display = 'none';
+}
+
+function normalizeSearchStr(s) {
+  return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+}
+
+function insertRefIntoEditor(refText) {
+  closeBibleSearchModal();
+  const editor = document.getElementById('noteEditor');
+  const active = notes.find(n => n.id === activeNoteId);
+  if (!editor || !active) return;
+  const raw = editor.innerText;
+  const pos = (savedEditorCaret >= 0 && savedEditorCaret <= raw.length) ? savedEditorCaret : raw.length;
+  const before = raw.slice(0, pos);
+  const after = raw.slice(pos);
+  const needSpaceBefore = before.length > 0 && !/[\s\n(]$/.test(before);
+  const ins = (needSpaceBefore ? ' ' : '') + refText + ' ';
+  editor.innerText = before + ins + after;
+  active.text = editor.innerText;
+  saveAllData();
+  highlightLiveEditor();
+  editor.focus();
+  setCaretOffset(editor, before.length + ins.length);
+}
+
+function runBibleSearch(queryRaw) {
+  const statusEl = document.getElementById('bibleSearchStatus');
+  const resultsEl = document.getElementById('bibleSearchResults');
+  resultsEl.innerHTML = '';
+  const q = normalizeSearchStr(queryRaw);
+  if (!q || q.length < 2) {
+    statusEl.textContent = 'Введите минимум 2 буквы';
+    return;
+  }
+  if (!bibleData) {
+    statusEl.textContent = 'Библия ещё загружается...';
+    return;
+  }
+  const matches = [];
+  const MAX_RESULTS = 60;
+  for (const b of BOOKS) {
+    const bookObj = bibleData[b.id];
+    if (!bookObj) continue;
+    const chaps = Object.keys(bookObj).map(Number).sort((a, c) => a - c);
+    for (const c of chaps) {
+      const chapObj = bookObj[c];
+      const verses = Object.keys(chapObj).map(Number).sort((a, d) => a - d);
+      for (const v of verses) {
+        const vText = chapObj[v];
+        const normText = normalizeSearchStr(vText);
+        if (normText.includes(q)) {
+          matches.push({ bookId: b.id, bookName: b.names.at(0), chap: c, verse: v, text: vText });
+          if (matches.length >= MAX_RESULTS) break;
+        }
+      }
+      if (matches.length >= MAX_RESULTS) break;
+    }
+    if (matches.length >= MAX_RESULTS) break;
+  }
+  statusEl.textContent = matches.length === 0
+    ? 'Ничего не найдено'
+    : (matches.length >= MAX_RESULTS ? 'Показаны первые ' + MAX_RESULTS + ' совпадений' : 'Найдено стихов: ' + matches.length);
+
+  const safePattern = queryRaw.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[её]/gi, '[её]');
+  const hlRegex = new RegExp('(' + safePattern + ')', 'gi');
+
+  matches.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'search-item';
+
+    const main = document.createElement('div');
+    main.className = 'search-item-main';
+    const refStr = item.bookName + ' ' + item.chap + ':' + item.verse;
+    main.onclick = () => {
+      closeBibleSearchModal();
+      openVerseModal(item.bookId, item.bookName, item.chap, String(item.verse));
+    };
+
+    const refEl = document.createElement('div');
+    refEl.className = 'search-ref';
+    refEl.textContent = refStr;
+
+    const txtEl = document.createElement('div');
+    txtEl.className = 'search-text';
+    const parts = item.text.split(hlRegex);
+    parts.forEach((part, idx) => {
+      if (idx % 2 === 1) {
+        const mark = document.createElement('span');
+        mark.className = 'search-hl';
+        mark.textContent = part;
+        txtEl.appendChild(mark);
+      } else {
+        txtEl.appendChild(document.createTextNode(part));
+      }
+    });
+
+    main.appendChild(refEl);
+    main.appendChild(txtEl);
+    row.appendChild(main);
+
+    if (isSearchFromEditor) {
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'icon-btn';
+      addBtn.style.padding = '5px 9px';
+      addBtn.textContent = '+';
+      addBtn.onclick = () => insertRefIntoEditor(refStr);
+      row.appendChild(addBtn);
+    }
+
+    resultsEl.appendChild(row);
+  });
+}
 function loadFoldersAndNotes() {
   try { folders = JSON.parse(localStorage.getItem(FOLDERS_KEY)) || []; } catch (e) { folders = []; }
   try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) { notes = []; }
@@ -531,6 +662,7 @@ function renderExplorer() {
     box.appendChild(row);
   });
 }
+
 function openNoteEditor(id) {
   activeNoteId = id;
   const active = notes.find(n => n.id === id);
@@ -597,7 +729,6 @@ function deleteCurrentNote() {
   saveAllData();
   backToNotesList();
 }
-
 const DARK_KEY = 'bible_dark_theme_v1';
 const AUTO_BACKUP_KEY = 'bible_auto_backup_v1';
 const LAST_BACKUP_KEY = 'bible_last_backup_ts_v1';
@@ -630,6 +761,7 @@ function openSettingsModal() {
 }
 
 function closeSettingsModal() { document.getElementById('settingsModal').style.display = 'none'; }
+
 async function shareNotes() {
   const openNotes = notes.filter(n => !isFolderLocked(folders.find(x => x.id === n.folderId)));
   const textPayload = openNotes.map(n => '📌 ' + (n.title || 'Заметка') + '\n' + (n.text || '').trim()).join('\n\n──────────\n\n');
@@ -733,6 +865,7 @@ function setCaretOffset(el, offset) {
   sel.removeAllRanges();
   sel.addRange(range);
 }
+
 async function initNotepad() {
   if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
   applyFontSize(currentFontSize);
