@@ -179,6 +179,7 @@ function detectBookIdByText(rawTitle) {
   }
   return 0;
 }
+
 function parseChapterHtml(htmlStr, fallbackBookId, fallbackChap, db) {
   const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
   const titleText = (doc.querySelector('title') ? doc.querySelector('title').textContent : '') + ' ' + (doc.querySelector('h1, header') ? doc.querySelector('h1, header').textContent : '');
@@ -266,7 +267,6 @@ async function handleEpubUpload(file) {
     setBibleStatus('Ошибка EPUB: ' + err.message, false);
   }
 }
-
 const BOOK_LOOKUP = new Map();
 const BOOK_PATTERNS = [];
 BOOKS.forEach(b => {
@@ -294,6 +294,7 @@ function parseVersesSpec(specStr) {
   });
   return list;
 }
+
 function highlightLiveEditor() {
   const editor = document.getElementById('noteEditor');
   const raw = editor.innerText;
@@ -380,6 +381,7 @@ function saveAllData() {
     localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
   } catch (e) {}
 }
+
 function isFolderLocked(folder) {
   return Boolean(folder && folder.passHash && !unlockedFolders.has(folder.id));
 }
@@ -595,6 +597,7 @@ function deleteCurrentNote() {
   saveAllData();
   backToNotesList();
 }
+
 const DARK_KEY = 'bible_dark_theme_v1';
 const AUTO_BACKUP_KEY = 'bible_auto_backup_v1';
 const LAST_BACKUP_KEY = 'bible_last_backup_ts_v1';
@@ -627,7 +630,6 @@ function openSettingsModal() {
 }
 
 function closeSettingsModal() { document.getElementById('settingsModal').style.display = 'none'; }
-
 async function shareNotes() {
   const openNotes = notes.filter(n => !isFolderLocked(folders.find(x => x.id === n.folderId)));
   const textPayload = openNotes.map(n => '📌 ' + (n.title || 'Заметка') + '\n' + (n.text || '').trim()).join('\n\n──────────\n\n');
@@ -683,6 +685,7 @@ function importNotesBackup(inputEl) {
   };
   reader.readAsText(file);
 }
+
 function runDailyAutoBackup(force) {
   if (localStorage.getItem(AUTO_BACKUP_KEY) === '0') return;
   const now = Date.now();
@@ -695,6 +698,41 @@ function runDailyAutoBackup(force) {
   }
 }
 
+function getCaretOffset(el) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return -1;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return -1;
+  const pre = range.cloneRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(range.startContainer, range.startOffset);
+  return pre.toString().length;
+}
+
+function setCaretOffset(el, offset) {
+  if (offset < 0) return;
+  const sel = window.getSelection();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+  let current = 0;
+  let node;
+  while ((node = walker.nextNode())) {
+    const len = node.nodeValue.length;
+    if (current + len >= offset) {
+      const range = document.createRange();
+      range.setStart(node, Math.max(0, offset - current));
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return;
+    }
+    current += len;
+  }
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
 async function initNotepad() {
   if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
   applyFontSize(currentFontSize);
@@ -705,6 +743,7 @@ async function initNotepad() {
   const editor = document.getElementById('noteEditor');
   let isAutoSpacing = false;
   editor.addEventListener('input', e => {
+    let addedAutoSpace = false;
     if (!isAutoSpacing && e.data && /^[,;!?]$/.test(e.data)) {
       const sel = window.getSelection();
       if (sel && sel.rangeCount > 0) {
@@ -722,12 +761,21 @@ async function initNotepad() {
             sel.removeAllRanges();
             sel.addRange(range);
             isAutoSpacing = false;
+            addedAutoSpace = true;
           }
         }
       }
     }
+
     const active = notes.find(n => n.id === activeNoteId);
     if (active) { active.text = editor.innerText; saveAllData(); }
+
+    const isSpaceOrEnter = addedAutoSpace || (e.data && /\s/.test(e.data)) || e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak';
+    if (isSpaceOrEnter) {
+      const caret = getCaretOffset(editor);
+      highlightLiveEditor();
+      setCaretOffset(editor, caret);
+    }
   });
   editor.addEventListener('blur', () => { highlightLiveEditor(); });
   let tapStartX = 0, tapStartY = 0, tapTime = 0, tapOnLink = null;
