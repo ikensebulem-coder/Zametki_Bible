@@ -123,43 +123,69 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
   });
 }
 
-function ensureJSZip() {
-  if (typeof JSZip !== 'undefined') return Promise.resolve();
-  const urls = [
-    'https://jsdelivr.net',
-    'https://unpkg.com'
-  ];
-  return new Promise((resolve, reject) => {
-    let idx = 0;
-    const tryNext = () => {
-      if (typeof JSZip !== 'undefined') return resolve();
-      if (idx >= urls.length) return reject(new Error('Не удалось загрузить распаковщик ZIP'));
-      const s = document.createElement('script');
-      s.src = urls.at(idx++);
-      s.onload = () => resolve();
-      s.onerror = tryNext;
-      document.head.appendChild(s);
-    };
-    tryNext();
-  });
+async function unzipEpubEntries(blob) {
+  const buf = await blob.arrayBuffer();
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  const dec = new TextDecoder('utf-8');
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65558); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd === -1) throw new Error('Неверный формат EPUB');
+  const totalEntries = view.getUint16(eocd + 10, true);
+  let cdOffset = view.getUint32(eocd + 16, true);
+  const entries = [];
+  for (let i = 0; i < totalEntries; i++) {
+    if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    const method = view.getUint16(cdOffset + 10, true);
+    const compSize = view.getUint32(cdOffset + 20, true);
+    const nameLen = view.getUint16(cdOffset + 28, true);
+    const extraLen = view.getUint16(cdOffset + 30, true);
+    const commentLen = view.getUint16(cdOffset + 32, true);
+    const localOffset = view.getUint32(cdOffset + 42, true);
+    const name = dec.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+    if (/10010611(0[5-9]|[1-6]\d|70)(?:-split\d+)?\.xhtml$/i.test(name)) {
+      entries.push({ name, method, compSize, localOffset });
+    }
+  }
+  return { view, bytes, dec, entries };
 }
+
+async function readZipEntryText(zipObj, entry) {
+  const { view, bytes, dec } = zipObj;
+  const nameLen = view.getUint16(entry.localOffset + 26, true);
+  const extraLen = view.getUint16(entry.localOffset + 28, true);
+  const dataStart = entry.localOffset + 30 + nameLen + extraLen;
+  const compData = bytes.subarray(dataStart, dataStart + entry.compSize);
+  if (entry.method === 0) return dec.decode(compData);
+  if (entry.method === 8) {
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(compData);
+    writer.close();
+    const outBuf = await new Response(ds.readable).arrayBuffer();
+    return dec.decode(outBuf);
+  }
+  return '';
+}
+
 async function handleEpubUpload(file) {
   const statusEl = document.getElementById('bibleStatus');
   statusEl.className = 'status-text';
   statusEl.textContent = 'Чтение EPUB...';
   try {
-        await ensureJSZip();
-
-    const zip = await JSZip.loadAsync(file);
-    const db = {};
-    const files = Object.keys(zip.files).filter(name => /10010611(0[5-9]|[1-6]\d|70)(?:-split\d+)?\.xhtml$/i.test(name));
+    const zipObj = await unzipEpubEntries(file);
+    const files = zipObj.entries;
     if (!files.length) throw new Error('Файлы книг не найдены');
+    const db = {};
     for (let i = 0; i < files.length; i++) {
-      const fName = files.at(i);
-      const match = fName.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
+      const entry = files.at(i);
+      const match = entry.name.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
       const bookId = Number(match.at(1)) - 104;
       const chap = match.at(2) ? Number(match.at(2)) : 1;
-      const html = await zip.files[fName].async('string');
+      const html = await readZipEntryText(zipObj, entry);
       parseChapterHtml(html, bookId, chap, db);
       if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / files.length) * 100)}%`;
     }
@@ -172,6 +198,7 @@ async function handleEpubUpload(file) {
     statusEl.textContent = 'Ошибка EPUB: ' + err.message;
   }
 }
+
 
 const BOOK_LOOKUP = new Map();
 const BOOK_PATTERNS = [];
