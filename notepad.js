@@ -123,11 +123,33 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
   });
 }
 
+function ensureJSZip() {
+  if (typeof JSZip !== 'undefined') return Promise.resolve();
+  const urls = [
+    'https://jsdelivr.net',
+    'https://unpkg.com'
+  ];
+  return new Promise((resolve, reject) => {
+    let idx = 0;
+    const tryNext = () => {
+      if (typeof JSZip !== 'undefined') return resolve();
+      if (idx >= urls.length) return reject(new Error('Не удалось загрузить распаковщик ZIP'));
+      const s = document.createElement('script');
+      s.src = urls.at(idx++);
+      s.onload = () => resolve();
+      s.onerror = tryNext;
+      document.head.appendChild(s);
+    };
+    tryNext();
+  });
+}
 async function handleEpubUpload(file) {
   const statusEl = document.getElementById('bibleStatus');
   statusEl.className = 'status-text';
   statusEl.textContent = 'Чтение EPUB...';
   try {
+        await ensureJSZip();
+
     const zip = await JSZip.loadAsync(file);
     const db = {};
     const files = Object.keys(zip.files).filter(name => /10010611(0[5-9]|[1-6]\d|70)(?:-split\d+)?\.xhtml$/i.test(name));
