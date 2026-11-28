@@ -43,11 +43,10 @@ const BOOKS = [
   { id: 63, names: ['2 Иоанна', '2 Ин', '2Ин'] }, { id: 64, names: ['3 Иоанна', '3 Ин', '3Ин'] },
   { id: 65, names: ['Иуды', 'Иуд'] }, { id: 66, names: ['Откровение', 'Откр', 'Отк'] }
 ];
-
 let bibleData = null;
 let notes = [];
 let activeNoteId = null;
-let currentMode = 'edit';
+let isComposing = false;
 let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 17;
 
 function applyFontSize(size) {
@@ -156,10 +155,9 @@ function detectBookIdByText(rawTitle) {
   }
   return 0;
 }
-
 function parseChapterHtml(htmlStr, fallbackBookId, fallbackChap, db) {
   const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
-  const titleText = (doc.querySelector('title')?.textContent || '') + ' ' + (doc.querySelector('h1, header')?.textContent || '');
+  const titleText = (doc.querySelector('title') ? doc.querySelector('title').textContent : '') + ' ' + (doc.querySelector('h1, header') ? doc.querySelector('h1, header').textContent : '');
   const detectedBook = detectBookIdByText(titleText);
   const bId = detectedBook || fallbackBookId;
   const chapMatch = titleText.match(/(\d+)\s*$/);
@@ -217,7 +215,6 @@ function parseChapterHtml(htmlStr, fallbackBookId, fallbackChap, db) {
     if (text) db[b][c][v] = db[b][c][v] ? (db[b][c][v] + ' ' + text) : text;
   });
 }
-
 async function handleEpubUpload(file) {
   const statusEl = document.getElementById('bibleStatus');
   statusEl.className = 'status-text';
@@ -235,18 +232,19 @@ async function handleEpubUpload(file) {
       const fallbackChap = m.at(2) ? Number(m.at(2)) : 1;
       const html = await readZipEntryText(zipObj, entry);
       parseChapterHtml(html, fallbackBook, fallbackChap, db);
-      if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / allFiles.length) * 100)}%`;
+      if (i % 60 === 0) statusEl.textContent = 'Загрузка: ' + Math.round((i / allFiles.length) * 100) + '%';
     }
 
     await saveBibleToDB(db);
     bibleData = db;
     statusEl.className = 'status-text ready';
-    statusEl.textContent = `Библия готова (${Object.keys(db).length} кн.) ✓`;
-    if (currentMode === 'read') renderPreview();
+    statusEl.textContent = 'Библия готова (' + Object.keys(db).length + ' кн.) ✓';
+    highlightLiveEditor(false);
   } catch (err) {
     statusEl.textContent = 'Ошибка EPUB: ' + err.message;
   }
 }
+
 const BOOK_LOOKUP = new Map();
 const BOOK_PATTERNS = [];
 BOOKS.forEach(b => {
@@ -257,18 +255,53 @@ BOOKS.forEach(b => {
   });
 });
 BOOK_PATTERNS.sort((a, b) => b.length - a.length);
-const REF_REGEX = new RegExp(`(?<![А-Яа-яЁё0-9])(${BOOK_PATTERNS.join('|')})\\.?\\s+(\\d+)\\s*:\\s*(\\d+)(?:\\s*[-–—]\\s*(\\d+))?`, 'gi');
+const REF_REGEX = new RegExp('(?<![А-Яа-яЁё0-9])(' + BOOK_PATTERNS.join('|') + ')\\.?\\s+(\\d+)\\s*:\\s*(\\d+)(?:\\s*[-–—]\\s*(\\d+))?', 'gi');
 
-function renderPreview() {
-  const pane = document.getElementById('previewPane');
-  const raw = document.getElementById('noteInput').value;
-  pane.innerHTML = '';
+function getCaretOffset(el) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return -1;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return -1;
+  const preRange = range.cloneRange();
+  preRange.selectNodeContents(el);
+  preRange.setEnd(range.startContainer, range.startOffset);
+  return preRange.toString().length;
+}
+
+function setCaretOffset(el, offset) {
+  if (offset < 0) return;
+  const sel = window.getSelection();
+  const range = document.createRange();
+  let cur = 0;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+  let node;
+  while ((node = walker.nextNode())) {
+    const len = node.nodeValue.length;
+    if (cur + len >= offset) {
+      range.setStart(node, offset - cur);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return;
+    }
+    cur += len;
+  }
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+function highlightLiveEditor(keepCaret) {
+  const editor = document.getElementById('noteEditor');
+  const caretPos = keepCaret ? getCaretOffset(editor) : -1;
+  const raw = editor.innerText;
+  editor.innerHTML = '';
   let lastIndex = 0;
   REF_REGEX.lastIndex = 0;
   let match;
   while ((match = REF_REGEX.exec(raw)) !== null) {
     if (match.index > lastIndex) {
-      pane.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
+      editor.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
     }
     const fullText = match.at(0);
     const bookRaw = match.at(1).toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
@@ -280,29 +313,34 @@ function renderPreview() {
       const link = document.createElement('span');
       link.className = 'bible-link';
       link.textContent = fullText;
-      link.onclick = () => openVerseSheet(book, chap, vStart, vEnd);
-      pane.appendChild(link);
+      link.dataset.bookId = String(book.id);
+      link.dataset.bookName = book.names.at(0);
+      link.dataset.chap = String(chap);
+      link.dataset.vStart = String(vStart);
+      link.dataset.vEnd = String(vEnd);
+      editor.appendChild(link);
     } else {
-      pane.appendChild(document.createTextNode(fullText));
+      editor.appendChild(document.createTextNode(fullText));
     }
     lastIndex = REF_REGEX.lastIndex;
   }
   if (lastIndex < raw.length) {
-    pane.appendChild(document.createTextNode(raw.slice(lastIndex)));
+    editor.appendChild(document.createTextNode(raw.slice(lastIndex)));
   }
+  if (keepCaret) setCaretOffset(editor, caretPos);
 }
 
-function openVerseSheet(book, chap, vStart, vEnd) {
-  const sheet = document.getElementById('verseSheet');
-  const titleEl = document.getElementById('sheetTitle');
-  const bodyEl = document.getElementById('sheetBody');
-  const rangeLabel = vEnd > vStart ? `${vStart}–${vEnd}` : `${vStart}`;
-  titleEl.textContent = `${book.names.at(0)} ${chap}:${rangeLabel}`;
+function openVerseModal(bookId, bookName, chap, vStart, vEnd) {
+  const modal = document.getElementById('verseModal');
+  const titleEl = document.getElementById('modalTitle');
+  const bodyEl = document.getElementById('modalBody');
+  const rangeLabel = vEnd > vStart ? (vStart + '–' + vEnd) : String(vStart);
+  titleEl.textContent = bookName + ' ' + chap + ':' + rangeLabel;
   bodyEl.innerHTML = '';
   if (!bibleData) {
-    bodyEl.textContent = 'Библия ещё загружается или файл bible.epub не найден.';
+    bodyEl.textContent = 'Библия ещё загружается...';
   } else {
-    const chapObj = bibleData[book.id] && bibleData[book.id][chap];
+    const chapObj = bibleData[bookId] && bibleData[bookId][chap];
     if (!chapObj) {
       bodyEl.textContent = 'Глава не найдена в загруженном файле.';
     } else {
@@ -323,129 +361,7 @@ function openVerseSheet(book, chap, vStart, vEnd) {
       if (!found) bodyEl.textContent = 'Стих не найден.';
     }
   }
-  sheet.style.display = 'flex';
+  modal.style.display = 'flex';
 }
 
-function closeSheet() { document.getElementById('verseSheet').style.display = 'none'; }
-
-function setMode(mode) {
-  currentMode = mode;
-  const input = document.getElementById('noteInput');
-  const preview = document.getElementById('previewPane');
-  const tabEdit = document.getElementById('tabEdit');
-  const tabRead = document.getElementById('tabRead');
-  if (mode === 'read') {
-    renderPreview();
-    input.style.display = 'none';
-    preview.style.display = 'block';
-    tabRead.classList.add('active');
-    tabEdit.classList.remove('active');
-  } else {
-    preview.style.display = 'none';
-    input.style.display = 'block';
-    tabEdit.classList.add('active');
-    tabRead.classList.remove('active');
-  }
-}
-
-function loadNotesList() {
-  try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) { notes = []; }
-  if (!notes.length) {
-    notes = [{ id: 'n_' + Date.now(), title: 'Заметка 1', text: '' }];
-  }
-  activeNoteId = localStorage.getItem(ACTIVE_NOTE_KEY) || notes.at(0).id;
-  if (!notes.some(n => n.id === activeNoteId)) activeNoteId = notes.at(0).id;
-  renderNoteSelect();
-  const active = notes.find(n => n.id === activeNoteId);
-  document.getElementById('noteInput').value = active ? active.text : '';
-}
-
-function saveNotesList() {
-  try {
-    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-    localStorage.setItem(ACTIVE_NOTE_KEY, activeNoteId);
-  } catch (e) {}
-}
-
-function renderNoteSelect() {
-  const sel = document.getElementById('noteSelect');
-  sel.innerHTML = '';
-  notes.forEach(n => {
-    const opt = document.createElement('option');
-    opt.value = n.id;
-    opt.textContent = n.title;
-    if (n.id === activeNoteId) opt.selected = true;
-    sel.appendChild(opt);
-  });
-}
-
-function switchNote(id) {
-  activeNoteId = id;
-  saveNotesList();
-  const active = notes.find(n => n.id === activeNoteId);
-  document.getElementById('noteInput').value = active ? active.text : '';
-  if (currentMode === 'read') renderPreview();
-}
-
-function createNewNote() {
-  const title = prompt('Название новой заметки:', `Заметка ${notes.length + 1}`);
-  if (title === null) return;
-  const newNote = { id: 'n_' + Date.now(), title: title.trim() || `Заметка ${notes.length + 1}`, text: '' };
-  notes.unshift(newNote);
-  activeNoteId = newNote.id;
-  saveNotesList();
-  renderNoteSelect();
-  document.getElementById('noteInput').value = '';
-  setMode('edit');
-}
-
-function deleteCurrentNote() {
-  if (notes.length <= 1) {
-    notes.at(0).text = '';
-    document.getElementById('noteInput').value = '';
-    saveNotesList();
-    if (currentMode === 'read') renderPreview();
-    return;
-  }
-  if (!confirm('Удалить текущую заметку?')) return;
-  notes = notes.filter(n => n.id !== activeNoteId);
-  activeNoteId = notes.at(0).id;
-  saveNotesList();
-  renderNoteSelect();
-  document.getElementById('noteInput').value = notes.at(0).text;
-  if (currentMode === 'read') renderPreview();
-}
-
-async function initNotepad() {
-  applyFontSize(currentFontSize);
-  initPinchZoom();
-  loadNotesList();
-
-  document.getElementById('noteInput').addEventListener('input', e => {
-    const active = notes.find(n => n.id === activeNoteId);
-    if (active) { active.text = e.target.value; saveNotesList(); }
-  });
-
-  const statusEl = document.getElementById('bibleStatus');
-  try {
-    const savedBible = await loadBibleFromDB();
-    if (savedBible && Object.keys(savedBible).length > 0) {
-      bibleData = savedBible;
-      statusEl.className = 'status-text ready';
-      statusEl.textContent = `Библия готова (${Object.keys(savedBible).length} кн.) ✓`;
-      return;
-    }
-  } catch (e) {}
-
-  try {
-    statusEl.textContent = 'Загрузка Библии...';
-    const resp = await fetch('./bible.epub');
-    if (!resp.ok) throw new Error('Файл bible.epub не найден');
-    const blob = await resp.blob();
-    await handleEpubUpload(blob);
-  } catch (err) {
-    statusEl.textContent = 'Ошибка: ' + err.message;
-  }
-}
-
-initNotepad();
+function closeVerseModal() { document.getElementById('verseModal').style.display = 'none'; }
