@@ -331,19 +331,26 @@ async function initNotepad() {
     if (active) { active.text = e.target.value; saveNotesList(); }
   });
 
-  document.getElementById('epubInput').addEventListener('change', e => {
-    if (e.target.files && e.target.files[0]) handleEpubUpload(e.target.files[0]);
-  });
-
+  const statusEl = document.getElementById('bibleStatus');
   try {
     const savedBible = await loadBibleFromDB();
     if (savedBible && Object.keys(savedBible).length > 0) {
       bibleData = savedBible;
-      const statusEl = document.getElementById('bibleStatus');
       statusEl.className = 'status-text ready';
       statusEl.textContent = 'Библия готова ✓';
+      return;
     }
   } catch (e) {}
+
+  try {
+    statusEl.textContent = 'Загрузка Библии...';
+    const resp = await fetch('./bible.epub');
+    if (!resp.ok) throw new Error('Файл bible.epub не найден');
+    const blob = await resp.blob();
+    await handleEpubUpload(blob);
+  } catch (err) {
+    statusEl.textContent = 'Ошибка загрузки bible.epub';
+  }
 }
 
 initNotepad();
