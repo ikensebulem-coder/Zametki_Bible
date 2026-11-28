@@ -60,6 +60,7 @@ function initPinchZoom() {
   const area = document.getElementById('workspace');
   let startDist = 0, startSize = currentFontSize;
   const getDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
   area.addEventListener('touchstart', e => {
     if (e.touches.length === 2) { startDist = getDist(e.touches); startSize = currentFontSize; }
   }, { passive: true });
