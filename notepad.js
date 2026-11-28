@@ -1,48 +1,49 @@
-const DB_NAME = 'BibleNotepadDB_v6';
+const DB_NAME = 'BibleNotepadDB_v8';
 const STORE_NAME = 'bibleStore';
 const NOTES_KEY = 'bible_notes_list_v1';
 const ACTIVE_NOTE_KEY = 'bible_active_note_v1';
 const FONT_SIZE_KEY = 'bible_note_font_size_v1';
 
 const BOOKS = [
-  { id: 1, names: ['Бытие', 'Быт'] }, { id: 2, names: ['Исход', 'Исх'] },
-  { id: 3, names: ['Левит', 'Лев'] }, { id: 4, names: ['Числа', 'Чис'] },
-  { id: 5, names: ['Второзаконие', 'Втор'] }, { id: 6, names: ['Иисус Навин', 'Нав'] },
-  { id: 7, names: ['Судьи', 'Суд'] }, { id: 8, names: ['Руфь', 'Руф'] },
-  { id: 9, names: ['1 Самуила', '1 Царств', '1 Сам', '1 Цар'] },
-  { id: 10, names: ['2 Самуила', '2 Царств', '2 Сам', '2 Цар'] },
-  { id: 11, names: ['1 Царей', '3 Царств', '1 Цар', '3 Цар'] },
-  { id: 12, names: ['2 Царей', '4 Царств', '2 Цар', '4 Цар'] },
-  { id: 13, names: ['1 Летопись', '1 Паралипоменон', '1 Лет', '1 Пар'] },
-  { id: 14, names: ['2 Летопись', '2 Паралипоменон', '2 Лет', '2 Пар'] },
-  { id: 15, names: ['Ездра', 'Езд'] }, { id: 16, names: ['Неемия', 'Неем'] },
-  { id: 17, names: ['Эсфирь', 'Есфирь', 'Есф'] }, { id: 18, names: ['Иов'] },
+  { id: 1, names: ['Бытие', 'Быт', 'Бт'] }, { id: 2, names: ['Исход', 'Исх'] },
+  { id: 3, names: ['Левит', 'Лев', 'Лв'] }, { id: 4, names: ['Числа', 'Чис', 'Чс'] },
+  { id: 5, names: ['Второзаконие', 'Втор', 'Вт'] }, { id: 6, names: ['Иисус Навин', 'Нав'] },
+  { id: 7, names: ['Судьи', 'Суд', 'Сд'] }, { id: 8, names: ['Руфь', 'Руф', 'Рф'] },
+  { id: 9, names: ['1 Самуила', '1 Царств', '1 Сам', '1 Цар', '1См'] },
+  { id: 10, names: ['2 Самуила', '2 Царств', '2 Сам', '2 Цар', '2См'] },
+  { id: 11, names: ['1 Царей', '3 Царств', '1 Цар', '3 Цар', '1Цр'] },
+  { id: 12, names: ['2 Царей', '4 Царств', '2 Цар', '4 Цар', '2Цр'] },
+  { id: 13, names: ['1 Летопись', '1 Паралипоменон', '1 Лет', '1 Пар', '1Лт'] },
+  { id: 14, names: ['2 Летопись', '2 Паралипоменон', '2 Лет', '2 Пар', '2Лт'] },
+  { id: 15, names: ['Ездра', 'Езд'] }, { id: 16, names: ['Неемия', 'Неем', 'Не'] },
+  { id: 17, names: ['Эсфирь', 'Есфирь', 'Есф', 'Эсф'] }, { id: 18, names: ['Иов'] },
   { id: 19, names: ['Псалмы', 'Псалом', 'Псалтирь', 'Пс'] }, { id: 20, names: ['Притчи', 'Притч', 'Пр'] },
-  { id: 21, names: ['Экклезиаст', 'Екклесиаст', 'Эккл', 'Еккл'] },
+  { id: 21, names: ['Экклезиаст', 'Екклесиаст', 'Эккл', 'Еккл', 'Эк'] },
   { id: 22, names: ['Песнь Соломона', 'Песня Песней', 'Песн'] },
-  { id: 23, names: ['Исайя', 'Исаия', 'Ис'] }, { id: 24, names: ['Иеремия', 'Иер'] },
-  { id: 25, names: ['Плач Иеремии', 'Плач'] }, { id: 26, names: ['Иезекииль', 'Иез'] },
+  { id: 23, names: ['Исайя', 'Исаия', 'Ис', 'Иса'] }, { id: 24, names: ['Иеремия', 'Иер'] },
+  { id: 25, names: ['Плач Иеремии', 'Плач', 'Плч'] }, { id: 26, names: ['Иезекииль', 'Иез'] },
   { id: 27, names: ['Даниил', 'Дан'] }, { id: 28, names: ['Осия', 'Ос'] },
-  { id: 29, names: ['Иоиль', 'Иоил'] }, { id: 30, names: ['Амос', 'Ам'] },
+  { id: 29, names: ['Иоиль', 'Иоил', 'Ил'] }, { id: 30, names: ['Амос', 'Ам'] },
   { id: 31, names: ['Авдий', 'Авд'] }, { id: 32, names: ['Иона', 'Ион'] },
   { id: 33, names: ['Михей', 'Мих'] }, { id: 34, names: ['Наум'] },
   { id: 35, names: ['Аввакум', 'Авв'] }, { id: 36, names: ['Софония', 'Соф'] },
   { id: 37, names: ['Аггей', 'Агг'] }, { id: 38, names: ['Захария', 'Зах'] },
   { id: 39, names: ['Малахия', 'Мал'] }, { id: 40, names: ['Матфея', 'Матфей', 'Мф', 'Матф'] },
   { id: 41, names: ['Марка', 'Марк', 'Мк'] }, { id: 42, names: ['Луки', 'Лука', 'Лк'] },
-  { id: 43, names: ['Иоанна', 'Иоанн', 'Ин'] }, { id: 44, names: ['Деяния', 'Деян'] },
-  { id: 45, names: ['Римлянам', 'Рим'] }, { id: 46, names: ['1 Коринфянам', '1 Кор'] },
-  { id: 47, names: ['2 Коринфянам', '2 Кор'] }, { id: 48, names: ['Галатам', 'Гал'] },
-  { id: 49, names: ['Эфесянам', 'Ефесянам', 'Эф', 'Еф'] }, { id: 50, names: ['Филиппийцам', 'Флп'] },
-  { id: 51, names: ['Колоссянам', 'Кол'] }, { id: 52, names: ['1 Фессалоникийцам', '1 Фес'] },
-  { id: 53, names: ['2 Фессалоникийцам', '2 Фес'] }, { id: 54, names: ['1 Тимофею', '1 Тим'] },
-  { id: 55, names: ['2 Тимофею', '2 Тим'] }, { id: 56, names: ['Титу', 'Тит'] },
+  { id: 43, names: ['Иоанна', 'Иоанн', 'Ин'] }, { id: 44, names: ['Деяния', 'Деян', 'Де'] },
+  { id: 45, names: ['Римлянам', 'Рим', 'Рм'] }, { id: 46, names: ['1 Коринфянам', '1 Кор', '1Кр'] },
+  { id: 47, names: ['2 Коринфянам', '2 Кор', '2Кр'] }, { id: 48, names: ['Галатам', 'Гал', 'Гл'] },
+  { id: 49, names: ['Эфесянам', 'Ефесянам', 'Эф', 'Еф'] }, { id: 50, names: ['Филиппийцам', 'Флп', 'Фп'] },
+  { id: 51, names: ['Колоссянам', 'Кол', 'Кл'] }, { id: 52, names: ['1 Фессалоникийцам', '1 Фес', '1Фс'] },
+  { id: 53, names: ['2 Фессалоникийцам', '2 Фес', '2Фс'] }, { id: 54, names: ['1 Тимофею', '1 Тим', '1Тм'] },
+  { id: 55, names: ['2 Тимофею', '2 Тим', '2Тм'] }, { id: 56, names: ['Титу', 'Тит'] },
   { id: 57, names: ['Филимону', 'Флм'] }, { id: 58, names: ['Евреям', 'Евр'] },
-  { id: 59, names: ['Иакова', 'Иак'] }, { id: 60, names: ['1 Петра', '1 Пет'] },
-  { id: 61, names: ['2 Петра', '2 Пет'] }, { id: 62, names: ['1 Иоанна', '1 Ин'] },
-  { id: 63, names: ['2 Иоанна', '2 Ин'] }, { id: 64, names: ['3 Иоанна', '3 Ин'] },
-  { id: 65, names: ['Иуды', 'Иуд'] }, { id: 66, names: ['Откровение', 'Откр'] }
+  { id: 59, names: ['Иакова', 'Иак'] }, { id: 60, names: ['1 Петра', '1 Пет', '1Пт'] },
+  { id: 61, names: ['2 Петра', '2 Пет', '2Пт'] }, { id: 62, names: ['1 Иоанна', '1 Ин', '1Ин'] },
+  { id: 63, names: ['2 Иоанна', '2 Ин', '2Ин'] }, { id: 64, names: ['3 Иоанна', '3 Ин', '3Ин'] },
+  { id: 65, names: ['Иуды', 'Иуд'] }, { id: 66, names: ['Откровение', 'Откр', 'Отк'] }
 ];
+
 
 let bibleData = null;
 let notes = [];
@@ -151,29 +152,44 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
   if (!db[bookId]) db[bookId] = {};
   const verseNodes = doc.querySelectorAll('[id^="v"], [id*="verse"]');
   verseNodes.forEach(node => {
-    let c = fallbackChap, v = 0;
+    let b = bookId, c = fallbackChap, v = 0;
     const m1 = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
+    const m8 = node.id.match(/^v(\d{2})(\d{3})(\d{3})/);
     const m2 = node.id.match(/chapter(\d+)_verse(\d+)/i);
     const m3 = node.id.match(/^v(\d+)-(\d+)$/);
-    if (m1) { c = Number(m1.at(2)); v = Number(m1.at(3)); }
+    if (m1) { b = Number(m1.at(1)); c = Number(m1.at(2)); v = Number(m1.at(3)); }
+    else if (m8) { b = Number(m8.at(1)); c = Number(m8.at(2)); v = Number(m8.at(3)); }
     else if (m2) { c = Number(m2.at(1)); v = Number(m2.at(2)); }
     else if (m3) { c = Number(m3.at(1)); v = Number(m3.at(2)); }
     else return;
 
-    if (!db[bookId][c]) db[bookId][c] = {};
+    if (!db[b]) db[b] = {};
+    if (!db[b][c]) db[b][c] = {};
     let p = node.closest('p, div.p, li, span.verse') || node.parentElement;
     if (!p) return;
     if (!p.textContent.trim() && p.nextElementSibling) p = p.nextElementSibling;
     const clone = p.cloneNode(true);
-    clone.querySelectorAll('a, sup, .fn, .mr, [id^="v"], [id*="verse"]').forEach(el => {
-      if (el.id && el.id !== node.id && (el.id.startsWith('v') || el.id.includes('verse'))) {
-        let sib = el.nextSibling;
-        while (sib) { const next = sib.nextSibling; sib.remove(); sib = next; }
+    const target = clone.querySelector('#' + CSS.escape(node.id));
+    if (target) {
+      let cur = target;
+      while (cur && cur !== clone) {
+        while (cur.previousSibling) cur.previousSibling.remove();
+        cur = cur.parentElement;
       }
-      el.remove();
+    }
+    clone.querySelectorAll('[id^="v"], [id*="verse"]').forEach(el => {
+      if (el.id && el.id !== node.id) {
+        let cur = el;
+        while (cur && cur !== clone) {
+          while (cur.nextSibling) cur.nextSibling.remove();
+          cur = cur.parentElement;
+        }
+        el.remove();
+      }
     });
+    clone.querySelectorAll('a, sup, .fn, .mr, .vl, .cl, [id^="v"], [id*="verse"]').forEach(el => el.remove());
     const text = clone.textContent.replace(/\s+/g, ' ').trim();
-    if (text) db[bookId][c][v] = db[bookId][c][v] ? (db[bookId][c][v] + ' ' + text) : text;
+    if (text) db[b][c][v] = db[b][c][v] ? (db[b][c][v] + ' ' + text) : text;
   });
 }
 
