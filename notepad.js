@@ -49,8 +49,9 @@ let folders = [];
 let currentFolderId = 'root';
 let notes = [];
 let activeNoteId = null;
-let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 17;
-let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 15;
+let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 20;
+let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 17;
+
 const unlockedFolders = new Set();
 
 function setBibleStatus(text, isReady) {
@@ -745,10 +746,11 @@ function toggleAutoBackup(enabled) {
 }
 
 function resetAllFontSizes() {
-  applyFontSize(17);
-  applyListSize(15);
+  applyFontSize(20);
+  applyListSize(17);
   alert('Размер шрифта сброшен на стандартный.');
 }
+
 
 function openSettingsModal() {
   document.getElementById('darkThemeCheck').checked = document.body.classList.contains('dark');
