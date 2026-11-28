@@ -449,20 +449,33 @@ async function initNotepad() {
   initPinchZoom();
   loadNotesList();
 
-  const editor = document.getElementById('noteEditor');
-  editor.addEventListener('compositionstart', () => { isComposing = true; });
-  editor.addEventListener('compositionend', () => {
-    isComposing = false;
-    const active = notes.find(n => n.id === activeNoteId);
-    if (active) { active.text = editor.innerText; saveNotesList(); }
-    highlightLiveEditor(true);
-  });
+    const editor = document.getElementById('noteEditor');
   editor.addEventListener('input', () => {
-    if (isComposing) return;
     const active = notes.find(n => n.id === activeNoteId);
     if (active) { active.text = editor.innerText; saveNotesList(); }
-    highlightLiveEditor(true);
   });
+  editor.addEventListener('blur', () => {
+    highlightLiveEditor(false);
+  });
+  editor.addEventListener('pointerdown', e => {
+    const link = e.target.closest('.bible-link');
+    if (link) {
+      e.preventDefault();
+      e.stopPropagation();
+      editor.blur();
+      if (document.activeElement) document.activeElement.blur();
+    }
+  });
+  editor.addEventListener('click', e => {
+    const link = e.target.closest('.bible-link');
+    if (link) {
+      e.preventDefault();
+      e.stopPropagation();
+      editor.blur();
+      openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), Number(link.dataset.vStart), Number(link.dataset.vEnd));
+    }
+  });
+
   editor.addEventListener('pointerdown', e => {
   const link = e.target.closest('.bible-link');
   if (link) {
