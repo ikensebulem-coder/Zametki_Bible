@@ -1,4 +1,4 @@
-const DB_NAME = 'BibleNotepadDB_v3';
+const DB_NAME = 'BibleNotepadDB_v4';
 const STORE_NAME = 'bibleStore';
 const NOTES_KEY = 'bible_notes_list_v1';
 const ACTIVE_NOTE_KEY = 'bible_active_note_v1';
@@ -101,18 +101,28 @@ async function loadBibleFromDB() {
 }
 function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
   const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
-  const verseNodes = doc.querySelectorAll('[id^="v"]');
+  const verseNodes = doc.querySelectorAll('[id^="v"], [id*="verse"]');
   verseNodes.forEach(node => {
-    const m = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
-    if (!m) return;
-    const b = Number(m.at(1)), c = Number(m.at(2)), v = Number(m.at(3));
+    let b = bookId, c = fallbackChap, v = 0;
+    const m1 = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
+    const m2 = node.id.match(/chapter(\d+)_verse(\d+)/i);
+    if (m1) {
+      b = Number(m1.at(1));
+      c = Number(m1.at(2));
+      v = Number(m1.at(3));
+    } else if (m2) {
+      c = Number(m2.at(1));
+      v = Number(m2.at(2));
+    } else {
+      return;
+    }
     if (!db[b]) db[b] = {};
     if (!db[b][c]) db[b][c] = {};
     let p = node.closest('p, div, span.verse') || node.parentElement;
     if (!p) return;
     const clone = p.cloneNode(true);
-    clone.querySelectorAll('a, sup, .fn, .mr, [id^="v"]').forEach(el => {
-      if (el.id && el.id.startsWith('v') && el.id !== node.id) {
+    clone.querySelectorAll('a, sup, .fn, .mr, [id^="v"], [id*="verse"]').forEach(el => {
+      if (el.id && el.id !== node.id && (el.id.startsWith('v') || el.id.includes('verse'))) {
         let sib = el.nextSibling;
         while (sib) { const next = sib.nextSibling; sib.remove(); sib = next; }
       }
@@ -122,6 +132,7 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
     if (text && !db[b][c][v]) db[b][c][v] = text;
   });
 }
+
 
 async function unzipEpubEntries(blob) {
   const buf = await blob.arrayBuffer();
