@@ -1,4 +1,4 @@
-const DB_NAME = 'BibleNotepadDB_v1';
+const DB_NAME = 'BibleNotepadDB_v3';
 const STORE_NAME = 'bibleStore';
 const NOTES_KEY = 'bible_notes_list_v1';
 const ACTIVE_NOTE_KEY = 'bible_active_note_v1';
@@ -59,8 +59,7 @@ function applyFontSize(size) {
 function initPinchZoom() {
   const area = document.getElementById('workspace');
   let startDist = 0, startSize = currentFontSize;
-  const getDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-
+  const getDist = t => Math.hypot(t.item(0).clientX - t.item(1).clientX, t.item(0).clientY - t.item(1).clientY);
   area.addEventListener('touchstart', e => {
     if (e.touches.length === 2) { startDist = getDist(e.touches); startSize = currentFontSize; }
   }, { passive: true });
@@ -106,7 +105,7 @@ function parseChapterHtml(htmlStr, bookId, fallbackChap, db) {
   verseNodes.forEach(node => {
     const m = node.id.match(/^v(\d+)-(\d+)-(\d+)/);
     if (!m) return;
-    const b = Number(m[1]), c = Number(m[2]), v = Number(m[3]);
+    const b = Number(m.at(1)), c = Number(m.at(2)), v = Number(m.at(3));
     if (!db[b]) db[b] = {};
     if (!db[b][c]) db[b][c] = {};
     let p = node.closest('p, div, span.verse') || node.parentElement;
@@ -134,10 +133,10 @@ async function handleEpubUpload(file) {
     const files = Object.keys(zip.files).filter(name => /10010611(0[5-9]|[1-6]\d|70)(?:-split\d+)?\.xhtml$/i.test(name));
     if (!files.length) throw new Error('Файлы книг не найдены');
     for (let i = 0; i < files.length; i++) {
-      const fName = files[i];
+      const fName = files.at(i);
       const match = fName.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
-      const bookId = Number(match[1]) - 104;
-      const chap = match[2] ? Number(match[2]) : 1;
+      const bookId = Number(match.at(1)) - 104;
+      const chap = match.at(2) ? Number(match.at(2)) : 1;
       const html = await zip.files[fName].async('string');
       parseChapterHtml(html, bookId, chap, db);
       if (i % 60 === 0) statusEl.textContent = `Загрузка: ${Math.round((i / files.length) * 100)}%`;
@@ -145,11 +144,10 @@ async function handleEpubUpload(file) {
     await saveBibleToDB(db);
     bibleData = db;
     statusEl.className = 'status-text ready';
-    statusEl.textContent = 'Библия загружена ✓';
+    statusEl.textContent = 'Библия готова ✓';
     if (currentMode === 'read') renderPreview();
   } catch (err) {
-    statusEl.textContent = 'Ошибка EPUB (нажмите для повтора)';
-    alert('Не удалось прочитать EPUB: ' + err.message);
+    statusEl.textContent = 'Ошибка EPUB: ' + err.message;
   }
 }
 
@@ -176,19 +174,20 @@ function renderPreview() {
     if (match.index > lastIndex) {
       pane.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
     }
-    const bookRaw = match[1].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+    const fullText = match.at(0);
+    const bookRaw = match.at(1).toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
     const book = BOOK_LOOKUP.get(bookRaw);
-    const chap = Number(match[2]);
-    const vStart = Number(match[3]);
-    const vEnd = match[4] ? Number(match[4]) : vStart;
+    const chap = Number(match.at(2));
+    const vStart = Number(match.at(3));
+    const vEnd = match.at(4) ? Number(match.at(4)) : vStart;
     if (book) {
       const link = document.createElement('span');
       link.className = 'bible-link';
-      link.textContent = match[0];
+      link.textContent = fullText;
       link.onclick = () => openVerseSheet(book, chap, vStart, vEnd);
       pane.appendChild(link);
     } else {
-      pane.appendChild(document.createTextNode(match[0]));
+      pane.appendChild(document.createTextNode(fullText));
     }
     lastIndex = REF_REGEX.lastIndex;
   }
@@ -202,10 +201,10 @@ function openVerseSheet(book, chap, vStart, vEnd) {
   const titleEl = document.getElementById('sheetTitle');
   const bodyEl = document.getElementById('sheetBody');
   const rangeLabel = vEnd > vStart ? `${vStart}–${vEnd}` : `${vStart}`;
-  titleEl.textContent = `${book.names[0]} ${chap}:${rangeLabel}`;
+  titleEl.textContent = `${book.names.at(0)} ${chap}:${rangeLabel}`;
   bodyEl.innerHTML = '';
   if (!bibleData) {
-    bodyEl.textContent = 'Сначала загрузите EPUB-файл Библии (нажмите на надпись сверху).';
+    bodyEl.textContent = 'Библия ещё загружается или файл bible.epub не найден.';
   } else {
     const chapObj = bibleData[book.id] && bibleData[book.id][chap];
     if (!chapObj) {
@@ -258,8 +257,8 @@ function loadNotesList() {
   if (!notes.length) {
     notes = [{ id: 'n_' + Date.now(), title: 'Заметка 1', text: '' }];
   }
-  activeNoteId = localStorage.getItem(ACTIVE_NOTE_KEY) || notes[0].id;
-  if (!notes.some(n => n.id === activeNoteId)) activeNoteId = notes[0].id;
+  activeNoteId = localStorage.getItem(ACTIVE_NOTE_KEY) || notes.at(0).id;
+  if (!notes.some(n => n.id === activeNoteId)) activeNoteId = notes.at(0).id;
   renderNoteSelect();
   const active = notes.find(n => n.id === activeNoteId);
   document.getElementById('noteInput').value = active ? active.text : '';
@@ -306,7 +305,7 @@ function createNewNote() {
 
 function deleteCurrentNote() {
   if (notes.length <= 1) {
-    notes[0].text = '';
+    notes.at(0).text = '';
     document.getElementById('noteInput').value = '';
     saveNotesList();
     if (currentMode === 'read') renderPreview();
@@ -314,10 +313,10 @@ function deleteCurrentNote() {
   }
   if (!confirm('Удалить текущую заметку?')) return;
   notes = notes.filter(n => n.id !== activeNoteId);
-  activeNoteId = notes[0].id;
+  activeNoteId = notes.at(0).id;
   saveNotesList();
   renderNoteSelect();
-  document.getElementById('noteInput').value = notes[0].text;
+  document.getElementById('noteInput').value = notes.at(0).text;
   if (currentMode === 'read') renderPreview();
 }
 
@@ -349,7 +348,7 @@ async function initNotepad() {
     const blob = await resp.blob();
     await handleEpubUpload(blob);
   } catch (err) {
-    statusEl.textContent = 'Ошибка загрузки bible.epub';
+    statusEl.textContent = 'Ошибка: ' + err.message;
   }
 }
 
