@@ -32,12 +32,12 @@
     .live-editor:empty:before { content: attr(data-placeholder); color: var(--sub); pointer-events: none; }
     .bible-link { font-size: inherit; line-height: inherit; color: var(--accent); background: transparent; border: none; font-weight: normal; padding: 0; margin-right: 4px; cursor: pointer; }
     .popup-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 9999; align-items: flex-start; justify-content: center; padding: 11dvh 16px 16px; }
-    .popup-box { background: rgba(246,249,253,0.9); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); width: 100%; max-width: 440px; max-height: 68dvh; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.25); border: 1px solid var(--border); }
-    body.dark .popup-box { background: rgba(24,28,35,0.9); }
-    .popup-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px; flex-shrink: 0; }
-    .popup-title { font-size: 18px; font-weight: bold; color: var(--accent); }
-    .popup-close { background: var(--bg); border: none; border-radius: 50%; width: 32px; height: 32px; font-size: 16px; font-weight: bold; color: var(--text); cursor: pointer; }
-    .popup-body { overflow-y: auto; font-size: var(--note-size); line-height: 1.42; color: var(--text); -webkit-overflow-scrolling: touch; }
+    .popup-box { background: rgba(246,249,253,0.75); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); width: 100%; max-width: 440px; max-height: 68dvh; border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.22); border: 1px solid var(--border); }
+    body.dark .popup-box { background: rgba(24,28,35,0.78); }
+    .popup-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 8px; flex-shrink: 0; }
+    .popup-title { font-size: 14px; font-weight: normal; color: var(--accent); }
+    .popup-close { background: var(--bg); border: none; border-radius: 50%; width: 24px; height: 24px; font-size: 13px; font-weight: bold; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+    .popup-body { overflow-y: auto; font-size: calc(var(--note-size) - 2px); line-height: 1.4; color: var(--text); -webkit-overflow-scrolling: touch; }
     .v-num { font-weight: bold; color: var(--accent); font-size: 0.75em; vertical-align: super; margin-right: 3px; }
     .set-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
   </style>
@@ -116,6 +116,6 @@
   </div>
 
   <script src="bible_data.js" onerror="window.EMBEDDED_BIBLE=null"></script>
-  <script src="notepad.js?v=66"></script>
+  <script src="notepad.js?v=67"></script>
 </body>
 </html>
