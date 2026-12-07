@@ -1,59 +1,82 @@
-const DB_NAME = 'BibleNotepadDB_v10';
-const STORE_NAME = 'bibleStore';
-const NOTES_KEY = 'bible_notes_list_v1';
-const FOLDERS_KEY = 'bible_folders_list_v1';
-const FONT_SIZE_KEY = 'bible_note_font_size_v1';
-const LIST_SIZE_KEY = 'bible_list_font_size_v1';
+<div id="folderActionsBar" class="sub-bar">
+      <span id="folderPathInfo">Папка</span>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="icon-btn" style="padding:5px 8px;font-size:14px;" onclick="toggleFolderPassword()">🔒</button>
+        <button type="button" class="icon-btn" style="padding:5px 8px;font-size:14px;" onclick="renameActiveFolder()">✏️</button>
+        <button type="button" class="icon-btn danger" style="padding:5px 8px;font-size:14px;" onclick="deleteActiveFolder()">🗑️</button>
+      </div>
+    </div>
+    <div id="notesListContainer" class="notes-list"></div>
+  </div>
 
-const BOOKS = [
-  { id: 1, names: ['Бытие', 'Быт', 'Бт'] }, { id: 2, names: ['Исход', 'Исх'] },
-  { id: 3, names: ['Левит', 'Лев', 'Лв'] }, { id: 4, names: ['Числа', 'Чис', 'Чс'] },
-  { id: 5, names: ['Второзаконие', 'Втор', 'Вт'] }, { id: 6, names: ['Иисус Навин', 'Нав'] },
-  { id: 7, names: ['Судьи', 'Суд', 'Сд'] }, { id: 8, names: ['Руфь', 'Руф', 'Рф'] },
-  { id: 9, names: ['1 Самуила', '1 Царств', '1 Сам', '1 Цар', '1См'] },
-  { id: 10, names: ['2 Самуила', '2 Царств', '2 Сам', '2 Цар', '2См'] },
-  { id: 11, names: ['1 Царей', '3 Царств', '1 Цар', '3 Цар', '1Цр'] },
-  { id: 12, names: ['2 Царей', '4 Царств', '2 Цар', '4 Цар', '2Цр'] },
-  { id: 13, names: ['1 Летопись', '1 Паралипоменон', '1 Лет', '1 Пар', '1Лт'] },
-  { id: 14, names: ['2 Летопись', '2 Паралипоменон', '2 Лет', '2 Пар', '2Лт'] },
-  { id: 15, names: ['Ездра', 'Езд'] }, { id: 16, names: ['Неемия', 'Неем', 'Не'] },
-  { id: 17, names: ['Эсфирь', 'Есфирь', 'Есф', 'Эсф'] }, { id: 18, names: ['Иов'] },
-  { id: 19, names: ['Псалмы', 'Псалом', 'Псалтирь', 'Пс'] }, { id: 20, names: ['Притчи', 'Притч', 'Пр'] },
-  { id: 21, names: ['Экклезиаст', 'Екклесиаст', 'Эккл', 'Еккл', 'Эк'] },
-  { id: 22, names: ['Песнь Соломона', 'Песня Песней', 'Песн'] },
-  { id: 23, names: ['Исайя', 'Исаия', 'Ис', 'Иса'] }, { id: 24, names: ['Иеремия', 'Иер'] },
-  { id: 25, names: ['Плач Иеремии', 'Плач', 'Плч'] }, { id: 26, names: ['Иезекииль', 'Иез'] },
-  { id: 27, names: ['Даниил', 'Дан'] }, { id: 28, names: ['Осия', 'Ос'] },
-  { id: 29, names: ['Иоиль', 'Иоил', 'Ил'] }, { id: 30, names: ['Амос', 'Ам'] },
-  { id: 31, names: ['Авдий', 'Авд'] }, { id: 32, names: ['Иона', 'Ион'] },
-  { id: 33, names: ['Михей', 'Мих'] }, { id: 34, names: ['Наум'] },
-  { id: 35, names: ['Аввакум', 'Авв'] }, { id: 36, names: ['Софония', 'Соф'] },
-  { id: 37, names: ['Аггей', 'Агг'] }, { id: 38, names: ['Захария', 'Зах'] },
-  { id: 39, names: ['Малахия', 'Мал'] }, { id: 40, names: ['Матфея', 'Матфей', 'Мф', 'Матф'] },
-  { id: 41, names: ['Марка', 'Марк', 'Мк'] }, { id: 42, names: ['Луки', 'Лука', 'Лк'] },
-  { id: 43, names: ['Иоанна', 'Иоанн', 'Ин'] }, { id: 44, names: ['Деяния', 'Деян', 'Де'] },
-  { id: 45, names: ['Римлянам', 'Рим', 'Рм'] }, { id: 46, names: ['1 Коринфянам', '1 Кор', '1Кр'] },
-  { id: 47, names: ['2 Коринфянам', '2 Кор', '2Кр'] }, { id: 48, names: ['Галатам', 'Гал', 'Гл'] },
-  { id: 49, names: ['Эфесянам', 'Ефесянам', 'Эф', 'Еф'] }, { id: 50, names: ['Филиппийцам', 'Флп', 'Фп'] },
-  { id: 51, names: ['Колоссянам', 'Кол', 'Кл'] }, { id: 52, names: ['1 Фессалоникийцам', '1 Фес', '1Фс'] },
-  { id: 53, names: ['2 Фессалоникийцам', '2 Фес', '2Фс'] }, { id: 54, names: ['1 Тимофею', '1 Тим', '1Тм'] },
-  { id: 55, names: ['2 Тимофею', '2 Тим', '2Тм'] }, { id: 56, names: ['Титу', 'Тит'] },
-  { id: 57, names: ['Филимону', 'Флм'] }, { id: 58, names: ['Евреям', 'Евр'] },
-  { id: 59, names: ['Иакова', 'Иак'] }, { id: 60, names: ['1 Петра', '1 Пет', '1Пт'] },
-  { id: 61, names: ['2 Петра', '2 Пет', '2Пт'] }, { id: 62, names: ['1 Иоанна', '1 Ин', '1Ин'] },
-  { id: 63, names: ['2 Иоанна', '2 Ин', '2Ин'] }, { id: 64, names: ['3 Иоанна', '3 Ин', '3Ин'] },
-  { id: 65, names: ['Иуды', 'Иуд'] }, { id: 66, names: ['Откровение', 'Откр', 'Отк'] }
-];
-let bibleData = null;
-let folders = [];
-let currentFolderId = 'root';
-let notes = [];
-let activeNoteId = null;
-let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 20;
-let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 17;
+  <div id="editorScreen" class="screen">
+    <div class="top-bar">
+      <button type="button" class="icon-btn" onclick="goBackStep()">←</button>
+      <div id="editorNoteTitle" class="screen-title" onclick="renameCurrentNote()">Заметка ✏️</div>
+      <button type="button" class="zoom-btn" onclick="changeNoteZoom(-1)" aria-label="Уменьшить текст">−</button>
+      <button type="button" class="zoom-btn" onclick="changeNoteZoom(1)" aria-label="Увеличить текст">+</button>
+      <button type="button" class="icon-btn" onclick="openBibleSearchModal(true)" aria-label="Поиск стиха">🔍</button>
+      <select id="editorFolderSelect" class="icon-btn" style="max-width:86px;padding:6px 5px;" onchange="moveNoteToFolder(this.value)"></select>
+      <button type="button" class="icon-btn danger del-sq" onclick="deleteCurrentNote()" aria-label="Удалить"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
+    </div>
+    <div id="workspace" class="workspace">
+      <div id="noteEditor" class="live-editor" contenteditable="true"></div>
+    </div>
+  </div>
 
-const unlockedFolders = new Set();
+  <div id="verseModal" class="popup-backdrop" onclick="closeModalWithBack('verseModal')">
+    <div class="popup-box" onclick="event.stopPropagation()">
+      <div class="popup-header">
+        <div id="modalTitle" class="popup-title">Стих</div>
+        <button type="button" class="popup-close" onclick="closeModalWithBack('verseModal')">✕</button>
+      </div>
+      <div id="modalBody" class="popup-body"></div>
+    </div>
+  </div>
 
+  <div id="searchModal" class="popup-backdrop" onclick="closeModalWithBack('searchModal')">
+    <div class="popup-box" onclick="event.stopPropagation()">
+      <div class="popup-header">
+        <div class="popup-title">Поиск по Библии</div>
+        <button type="button" class="popup-close" onclick="closeModalWithBack('searchModal')">✕</button>
+      </div>
+      <input type="text" id="bibleSearchInput" class="search-input" placeholder="Введите слово или фразу..." oninput="runBibleSearch(this.value)">
+      <div id="bibleSearchStatus" style="font-size:12.5px;color:var(--sub);margin-bottom:6px;flex-shrink:0;"></div>
+      <div id="bibleSearchResults" class="popup-body"></div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="popup-backdrop" onclick="closeModalWithBack('settingsModal')">
+    <div class="popup-box" onclick="event.stopPropagation()">
+      <div class="popup-header">
+        <div class="popup-title">Настройки и синхронизация</div>
+        <button type="button" class="popup-close" onclick="closeModalWithBack('settingsModal')">✕</button>
+      </div>
+      <div class="popup-body" style="display:flex;flex-direction:column;gap:10px;">
+        <label class="set-row" style="cursor:pointer;">
+          <span>🌙 Ночной режим</span>
+          <input type="checkbox" id="darkThemeCheck" onchange="toggleDarkTheme(this.checked)" style="width:18px;height:18px;">
+        </label>
+        <label class="set-row" style="cursor:pointer;">
+          <span>🔄 Автокопия раз в день</span>
+          <input type="checkbox" id="autoBackupCheck" onchange="toggleAutoBackup(this.checked)" style="width:18px;height:18px;">
+        </label>
+        <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="exportNotesBackup(true)">☁️ Синхронизировать / Выбрать аккаунт</button>
+        <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="exportNotesBackup(false)">💾 Скачать файл копии (.json)</button>
+        <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="document.getElementById('importFile').click()">📥 Восстановить из файла</button>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none;" onchange="importNotesBackup(this)">
+        <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="importNotesFromText()">📋 Восстановить из текста</button>
+        <button type="button" class="icon-btn" style="padding:11px;font-size:15px;" onclick="shareNotes()">🔗 Поделиться текстом заметок</button>
+        <button type="button" class="icon-btn" style="padding:9px;font-size:13.5px;" onclick="resetAllFontSizes()">🔤 Сбросить размер шрифта</button>
+        <div id="settingsInfo" style="font-size:12px;color:var(--sub);text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="bible_data.js" onerror="window.EMBEDDED_BIBLE=null"></script>
+  <script src="notepad.js?v=81"></script>
+</body>
+</html>
 function setBibleStatus(text, isReady) {
   const bar = document.getElementById('subBar');
   const st = document.getElementById('bibleStatus');
@@ -67,24 +90,19 @@ function setBibleStatus(text, isReady) {
 }
 
 function applyFontSize(size) {
-  currentFontSize = Math.min(28, Math.max(13, size));
+  currentFontSize = Math.min(30, Math.max(14, size));
   document.documentElement.style.setProperty('--note-size', currentFontSize.toFixed(1) + 'px');
   try { localStorage.setItem(FONT_SIZE_KEY, String(currentFontSize)); } catch (e) {}
 }
 
 function applyListSize(size) {
-  currentListSize = Math.min(24, Math.max(10, size));
+  currentListSize = Math.min(26, Math.max(12, size));
   document.documentElement.style.setProperty('--list-size', currentListSize.toFixed(1) + 'px');
   try { localStorage.setItem(LIST_SIZE_KEY, String(currentListSize)); } catch (e) {}
 }
 
-function changeNoteZoom(delta) {
-  applyFontSize(currentFontSize + delta);
-}
-
-function changeListZoom(delta) {
-  applyListSize(currentListSize + delta);
-}
+function changeNoteZoom(delta) { applyFontSize(currentFontSize + delta); }
+function changeListZoom(delta) { applyListSize(currentListSize + delta); }
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -114,6 +132,7 @@ async function loadBibleFromDB() {
     req.onerror = () => reject(req.error);
   });
 }
+
 async function hashPass(str) {
   const clean = String(str || '');
   if (window.crypto && window.crypto.subtle) {
@@ -169,7 +188,6 @@ async function readZipEntryText(zipObj, entry) {
   }
   return '';
 }
-
 function detectBookIdByText(rawTitle) {
   const clean = String(rawTitle || '').toLowerCase().replace(/[«»"'.:,()]/g, ' ').replace(/\s+/g, ' ').trim();
   for (const b of BOOKS) {
@@ -187,7 +205,7 @@ function parseChapterHtml(htmlStr, fallbackBookId, fallbackChap, db) {
   const detectedBook = detectBookIdByText(titleText);
   const bId = detectedBook || fallbackBookId;
   const chapMatch = titleText.match(/(\d+)\s*$/);
-  const cNum = chapMatch ? Number(chapMatch.at(1)) : fallbackChap;
+  const cNum = chapMatch ? Number(chapMatch[1]) : fallbackChap;
 
   if (!bId || bId < 1 || bId > 66) return;
   if (!db[bId]) db[bId] = {};
@@ -200,13 +218,13 @@ function parseChapterHtml(htmlStr, fallbackBookId, fallbackChap, db) {
     const m8 = idStr.match(/^v(\d{2})(\d{3})(\d{3})/);
     const m2 = idStr.match(/chapter(\d+)_verse(\d+)/i);
     const m3 = idStr.match(/^v(\d+)-(\d+)$/);
-    if (m1) { b = Number(m1.at(1)); c = Number(m1.at(2)); v = Number(m1.at(3)); }
-    else if (m8) { b = Number(m8.at(1)); c = Number(m8.at(2)); v = Number(m8.at(3)); }
-    else if (m2) { c = Number(m2.at(1)); v = Number(m2.at(2)); }
-    else if (m3) { c = Number(m3.at(1)); v = Number(m3.at(2)); }
+    if (m1) { b = Number(m1[1]); c = Number(m1[2]); v = Number(m1[3]); }
+    else if (m8) { b = Number(m8[1]); c = Number(m8[2]); v = Number(m8[3]); }
+    else if (m2) { c = Number(m2[1]); v = Number(m2[2]); }
+    else if (m3) { c = Number(m3[1]); v = Number(m3[2]); }
     else {
       const numTxt = node.textContent.trim().match(/^(\d+)$/);
-      if (numTxt) v = Number(numTxt.at(1));
+      if (numTxt) v = Number(numTxt[1]);
     }
     if (!v || b < 1 || b > 66) return;
 
@@ -251,10 +269,10 @@ async function handleEpubUpload(file) {
     if (!allFiles.length) throw new Error('Файлы глав не найдены');
 
     for (let i = 0; i < allFiles.length; i++) {
-      const entry = allFiles.at(i);
+      const entry = allFiles[i];
       const m = entry.name.match(/1001061(1\d\d)(?:-split(\d+))?\.xhtml$/i);
-      const fallbackBook = Number(m.at(1)) - 104;
-      const fallbackChap = m.at(2) ? Number(m.at(2)) : 1;
+      const fallbackBook = Number(m[1]) - 104;
+      const fallbackChap = m[2] ? Number(m[2]) : 1;
       const html = await readZipEntryText(zipObj, entry);
       parseChapterHtml(html, fallbackBook, fallbackChap, db);
       if (i % 60 === 0) setBibleStatus('Подготовка Библии: ' + Math.round((i / allFiles.length) * 100) + '%', false);
@@ -263,11 +281,12 @@ async function handleEpubUpload(file) {
     await saveBibleToDB(db);
     bibleData = db;
     setBibleStatus('', true);
-    highlightLiveEditor();
+    renderEditorFromRaw(getEditorRawText());
   } catch (err) {
     setBibleStatus('Ошибка EPUB: ' + err.message, false);
   }
 }
+
 const BOOK_LOOKUP = new Map();
 const BOOK_PATTERNS = [];
 BOOKS.forEach(b => {
@@ -278,8 +297,10 @@ BOOKS.forEach(b => {
   });
 });
 BOOK_PATTERNS.sort((a, b) => b.length - a.length);
-const REF_REGEX = new RegExp('(?<![А-Яа-яЁё0-9])(' + BOOK_PATTERNS.join('|') + ')\\.?\\s+(\\d+)\\s*:\\s*(\\d+(?:\\s*[-–—]\\s*\\d+)?(?:\\s*[,;]\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?)*)', 'gi');
 
+const BIBLE_PART = '(?<![А-Яа-яЁё0-9])(' + BOOK_PATTERNS.join('|') + ')\\.?\\s+(\\d+)\\s*:\\s*(\\d+(?:\\s*[-–—]\\s*\\d+)?(?:\\s*[,;]\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?)*)';
+const URL_PART = '((?:https?:\\/\\/|www\\.)[^\\s<>"\'()]+)';
+const TOKEN_REGEX = new RegExp(BIBLE_PART + '|' + URL_PART, 'gi');
 function parseVersesSpec(specStr) {
   const list = [];
   String(specStr || '').split(/[,;]/).forEach(part => {
@@ -287,8 +308,8 @@ function parseVersesSpec(specStr) {
     if (!clean) return;
     const m = clean.match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
     if (!m) return;
-    const start = Number(m.at(1));
-    const end = m.at(2) ? Number(m.at(2)) : start;
+    const start = Number(m[1]);
+    const end = m[2] ? Number(m[2]) : start;
     for (let v = start; v <= Math.max(start, end); v++) {
       if (!list.includes(v)) list.push(v);
     }
@@ -296,302 +317,221 @@ function parseVersesSpec(specStr) {
   return list;
 }
 
-function highlightLiveEditor() {
+function getEditorRawText() {
   const editor = document.getElementById('noteEditor');
-  const raw = editor.innerText;
-  editor.innerHTML = '';
-  let lastIndex = 0;
-  REF_REGEX.lastIndex = 0;
-  let match;
-  while ((match = REF_REGEX.exec(raw)) !== null) {
-    if (match.index > lastIndex) {
-      editor.appendChild(document.createTextNode(raw.slice(lastIndex, match.index)));
-    }
-    const fullText = match.at(0);
-    const bookRaw = match.at(1).toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
-    const book = BOOK_LOOKUP.get(bookRaw);
-    const chap = Number(match.at(2));
-    const versesSpec = match.at(3);
-    if (book) {
-      const link = document.createElement('span');
-      link.className = 'bible-link';
-      link.textContent = fullText;
-      link.dataset.bookId = String(book.id);
-      link.dataset.bookName = book.names.at(0);
-      link.dataset.chap = String(chap);
-      link.dataset.versesSpec = versesSpec;
-      editor.appendChild(link);
-    } else {
-      editor.appendChild(document.createTextNode(fullText));
-    }
-    lastIndex = REF_REGEX.lastIndex;
-  }
-  if (lastIndex < raw.length) {
-    editor.appendChild(document.createTextNode(raw.slice(lastIndex)));
-  }
-}
-
-function openVerseModal(bookId, bookName, chap, versesSpec) {
-  const modal = document.getElementById('verseModal');
-  const titleEl = document.getElementById('modalTitle');
-  const bodyEl = document.getElementById('modalBody');
-  const cleanSpec = String(versesSpec || '').replace(/\s+/g, ' ').trim();
-  titleEl.textContent = bookName + ' ' + chap + ':' + cleanSpec;
-  bodyEl.innerHTML = '';
-  if (!bibleData) {
-    bodyEl.textContent = 'Библия ещё загружается...';
-  } else {
-    const chapObj = bibleData[bookId] && bibleData[bookId][chap];
-    if (!chapObj) {
-      bodyEl.textContent = 'Глава не найдена в загруженном файле.';
-    } else {
-      const verseNums = parseVersesSpec(cleanSpec);
-      let found = 0;
-      verseNums.forEach(v => {
-        if (chapObj[v]) {
-          const p = document.createElement('div');
-          p.style.marginBottom = '6px';
-          const num = document.createElement('span');
-          num.className = 'v-num';
-          num.textContent = v;
-          p.appendChild(num);
-          p.appendChild(document.createTextNode(chapObj[v]));
-          bodyEl.appendChild(p);
-          found++;
-        }
-      });
-      if (!found) bodyEl.textContent = 'Стих не найден.';
-    }
-  }
-  modal.style.display = 'flex';
-}
-
-function closeVerseModal() { document.getElementById('verseModal').style.display = 'none'; }
-
-let isSearchFromEditor = false;
-let savedEditorCaret = -1;
-
-function openBibleSearchModal(fromEditor) {
-  isSearchFromEditor = Boolean(fromEditor);
-  if (isSearchFromEditor) {
-    const editor = document.getElementById('noteEditor');
-    savedEditorCaret = getCaretOffset(editor);
-  }
-  const modal = document.getElementById('searchModal');
-  const input = document.getElementById('bibleSearchInput');
-  modal.style.display = 'flex';
-  setTimeout(() => { input.focus(); input.select(); }, 50);
-  if (input.value.trim()) runBibleSearch(input.value);
-}
-
-function closeBibleSearchModal() {
-  document.getElementById('searchModal').style.display = 'none';
-}
-
-function normalizeSearchStr(s) {
-  return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
-}
-
-function insertRefIntoEditor(refText) {
-  closeBibleSearchModal();
-  const editor = document.getElementById('noteEditor');
-  const active = notes.find(n => n.id === activeNoteId);
-  if (!editor || !active) return;
-  const raw = editor.innerText;
-  const pos = (savedEditorCaret >= 0 && savedEditorCaret <= raw.length) ? savedEditorCaret : raw.length;
-  const before = raw.slice(0, pos);
-  const after = raw.slice(pos);
-  const needSpaceBefore = before.length > 0 && !/[\s\n(]$/.test(before);
-  const ins = (needSpaceBefore ? ' ' : '') + refText + ' ';
-  editor.innerText = before + ins + after;
-  active.text = editor.innerText;
-  saveAllData();
-  highlightLiveEditor();
-  editor.focus();
-  setCaretOffset(editor, before.length + ins.length);
-}
-
-function runBibleSearch(queryRaw) {
-  const statusEl = document.getElementById('bibleSearchStatus');
-  const resultsEl = document.getElementById('bibleSearchResults');
-  resultsEl.innerHTML = '';
-  const q = normalizeSearchStr(queryRaw);
-  if (!q || q.length < 2) {
-    statusEl.textContent = 'Введите минимум 2 буквы';
-    return;
-  }
-  if (!bibleData) {
-    statusEl.textContent = 'Библия ещё загружается...';
-    return;
-  }
-  const matches = [];
-  const MAX_RESULTS = 60;
-  for (const b of BOOKS) {
-    const bookObj = bibleData[b.id];
-    if (!bookObj) continue;
-    const chaps = Object.keys(bookObj).map(Number).sort((a, c) => a - c);
-    for (const c of chaps) {
-      const chapObj = bookObj[c];
-      const verses = Object.keys(chapObj).map(Number).sort((a, d) => a - d);
-      for (const v of verses) {
-        const vText = chapObj[v];
-        const normText = normalizeSearchStr(vText);
-        if (normText.includes(q)) {
-          matches.push({ bookId: b.id, bookName: b.names.at(0), chap: c, verse: v, text: vText });
-          if (matches.length >= MAX_RESULTS) break;
-        }
+  let out = '';
+  function walk(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out += node.nodeValue;
+    } else if (node.nodeName === 'BR') {
+      out += '\n';
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const isBlock = (node.nodeName === 'DIV' || node.nodeName === 'P') && node !== editor;
+      if (isBlock && out.length > 0 && !out.endsWith('\n')) {
+        out += '\n';
       }
-      if (matches.length >= MAX_RESULTS) break;
+      for (let i = 0; i < node.childNodes.length; i++) {
+        walk(node.childNodes[i]);
+      }
     }
-    if (matches.length >= MAX_RESULTS) break;
   }
-  statusEl.textContent = matches.length === 0
-    ? 'Ничего не найдено'
-    : (matches.length >= MAX_RESULTS ? 'Показаны первые ' + MAX_RESULTS + ' совпадений' : 'Найдено стихов: ' + matches.length);
+  walk(editor);
+  return out;
+}
 
-  const safePattern = queryRaw.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[её]/gi, '[её]');
-  const hlRegex = new RegExp('(' + safePattern + ')', 'gi');
+function getCaretOffset(editor) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return -1;
+  const range = sel.getRangeAt(0);
+  if (!editor.contains(range.startContainer)) return -1;
 
-  matches.forEach(item => {
-    const row = document.createElement('div');
-    row.className = 'search-item';
+  let offset = 0;
+  let found = false;
 
-    const main = document.createElement('div');
-    main.className = 'search-item-main';
-    const refStr = item.bookName + ' ' + item.chap + ':' + item.verse;
-    main.onclick = () => {
-      closeBibleSearchModal();
-      openVerseModal(item.bookId, item.bookName, item.chap, String(item.verse));
-    };
-
-    const refEl = document.createElement('div');
-    refEl.className = 'search-ref';
-    refEl.textContent = refStr;
-
-    const txtEl = document.createElement('div');
-    txtEl.className = 'search-text';
-    const parts = item.text.split(hlRegex);
-    parts.forEach((part, idx) => {
-      if (idx % 2 === 1) {
-        const mark = document.createElement('span');
-        mark.className = 'search-hl';
-        mark.textContent = part;
-        txtEl.appendChild(mark);
+  function walk(node) {
+    if (found) return;
+    if (node === range.startContainer) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        offset += range.startOffset;
       } else {
-        txtEl.appendChild(document.createTextNode(part));
+        for (let i = 0; i < range.startOffset; i++) {
+          countNode(node.childNodes[i]);
+        }
       }
-    });
-
-    main.appendChild(refEl);
-    main.appendChild(txtEl);
-    row.appendChild(main);
-
-    if (isSearchFromEditor) {
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = 'icon-btn';
-      addBtn.style.padding = '5px 9px';
-      addBtn.textContent = '+';
-      addBtn.onclick = () => insertRefIntoEditor(refStr);
-      row.appendChild(addBtn);
-    }
-
-    resultsEl.appendChild(row);
-  });
-}
-function loadFoldersAndNotes() {
-  try { folders = JSON.parse(localStorage.getItem(FOLDERS_KEY)) || []; } catch (e) { folders = []; }
-  try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || []; } catch (e) { notes = []; }
-  folders.forEach(f => { if (!f.parentId) f.parentId = 'root'; });
-  notes.forEach(n => { if (!n.folderId) n.folderId = 'root'; });
-  renderExplorer();
-}
-
-function saveAllData() {
-  try {
-    localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders));
-    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-  } catch (e) {}
-}
-
-function isFolderLocked(folder) {
-  return Boolean(folder && folder.passHash && !unlockedFolders.has(folder.id));
-}
-
-async function openFolder(id) {
-  const f = folders.find(x => x.id === id);
-  if (!f) return;
-  if (isFolderLocked(f)) {
-    const pass = prompt('Введите пароль для папки «' + f.name + '»:');
-    if (pass === null) return;
-    if ((await hashPass(pass)) !== f.passHash) {
-      alert('Неверный пароль!');
+      found = true;
       return;
     }
-    unlockedFolders.add(f.id);
+    if (node.nodeType === Node.TEXT_NODE) {
+      offset += node.nodeValue.length;
+    } else if (node.nodeName === 'BR') {
+      offset += 1;
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const isBlock = (node.nodeName === 'DIV' || node.nodeName === 'P') && node !== editor;
+      if (isBlock && offset > 0) offset += 1;
+      for (let i = 0; i < node.childNodes.length; i++) {
+        walk(node.childNodes[i]);
+        if (found) return;
+      }
+    }
   }
-  currentFolderId = f.id;
-  renderExplorer();
-}
 
-function goFolderUp() {
-  if (currentFolderId === 'root') return;
-  const cur = folders.find(x => x.id === currentFolderId);
-  currentFolderId = (cur && cur.parentId) ? cur.parentId : 'root';
-  renderExplorer();
-}
-
-function createNewFolder() {
-  const name = prompt('Название новой папки:');
-  if (!name || !name.trim()) return;
-  const newF = { id: 'f_' + Date.now(), parentId: currentFolderId, name: name.trim(), passHash: '' };
-  folders.push(newF);
-  saveAllData();
-  renderExplorer();
-}
-
-async function toggleFolderPassword() {
-  const f = folders.find(x => x.id === currentFolderId);
-  if (!f) return;
-  if (f.passHash) {
-    const cur = prompt('Введите текущий пароль, чтобы снять защиту:');
-    if (cur === null) return;
-    if ((await hashPass(cur)) !== f.passHash) { alert('Неверный пароль!'); return; }
-    f.passHash = '';
-    unlockedFolders.delete(f.id);
-    alert('Пароль снят.');
-  } else {
-    const p1 = prompt('Придумайте пароль для папки «' + f.name + '»:');
-    if (!p1) return;
-    f.passHash = await hashPass(p1);
-    unlockedFolders.add(f.id);
-    alert('Пароль установлен 🔒');
+  function countNode(node) {
+    if (!node) return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      offset += node.nodeValue.length;
+    } else if (node.nodeName === 'BR') {
+      offset += 1;
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const isBlock = (node.nodeName === 'DIV' || node.nodeName === 'P') && node !== editor;
+      if (isBlock && offset > 0) offset += 1;
+      for (let i = 0; i < node.childNodes.length; i++) {
+        countNode(node.childNodes[i]);
+      }
+    }
   }
-  saveAllData();
-  renderExplorer();
+
+  walk(editor);
+  return found ? offset : -1;
 }
 
-function renameActiveFolder() {
-  const f = folders.find(x => x.id === currentFolderId);
-  if (!f) return;
-  const name = prompt('Новое название папки:', f.name);
-  if (!name || !name.trim()) return;
-  f.name = name.trim();
-  saveAllData();
-  renderExplorer();
+function setCaretOffset(editor, targetOffset) {
+  if (targetOffset < 0) return;
+  const sel = window.getSelection();
+  if (!sel) return;
+
+  let current = 0;
+  let placed = false;
+
+  function walk(node) {
+    if (placed) return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const len = node.nodeValue.length;
+      if (current + len >= targetOffset) {
+        const range = document.createRange();
+        range.setStart(node, Math.max(0, targetOffset - current));
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        placed = true;
+        return;
+      }
+      current += len;
+    } else if (node.nodeName === 'BR') {
+      if (current === targetOffset) {
+        const range = document.createRange();
+        range.setStartBefore(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        placed = true;
+        return;
+      }
+      current += 1;
+      if (current === targetOffset) {
+        const range = document.createRange();
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        placed = true;
+        return;
+      }
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      for (let i = 0; i < node.childNodes.length; i++) {
+        walk(node.childNodes[i]);
+        if (placed) return;
+      }
+    }
+  }
+
+  walk(editor);
+  if (!placed) {
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
 }
 
-function deleteActiveFolder() {
-  const f = folders.find(x => x.id === currentFolderId);
-  if (!f) return;
-  const parentId = f.parentId || 'root';
-  if (!confirm('Удалить папку «' + f.name + '»? Содержимое перенесётся на уровень выше.')) return;
-  folders.forEach(sub => { if (sub.parentId === f.id) sub.parentId = parentId; });
-  notes.forEach(n => { if (n.folderId === f.id) n.folderId = parentId; });
-  folders = folders.filter(x => x.id !== f.id);
-  currentFolderId = parentId;
-  saveAllData();
-  renderExplorer();
+function appendTextWithBreaks(container, str) {
+  const parts = str.split('\n');
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].length > 0) {
+      container.appendChild(document.createTextNode(parts[i]));
+    }
+    if (i < parts.length - 1) {
+      container.appendChild(document.createElement('br'));
+    }
+  }
+}
+
+function renderEditorFromRaw(rawText, caretPos) {
+  const editor = document.getElementById('noteEditor');
+  editor.innerHTML = '';
+  const raw = String(rawText || '');
+
+  let lastIndex = 0;
+  TOKEN_REGEX.lastIndex = 0;
+  let match;
+
+  while ((match = TOKEN_REGEX.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      appendTextWithBreaks(editor, raw.slice(lastIndex, match.index));
+    }
+    const fullText = match[0];
+
+    if (match[1]) {
+      const bookRaw = match[1].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+      const book = BOOK_LOOKUP.get(bookRaw);
+      const chap = Number(match[2]);
+      const versesSpec = match[3];
+      if (book) {
+        const link = document.createElement('span');
+        link.className = 'bible-link';
+        link.textContent = fullText;
+        link.dataset.bookId = String(book.id);
+        link.dataset.bookName = book.names[0];
+        link.dataset.chap = String(chap);
+        link.dataset.versesSpec = versesSpec;
+        editor.appendChild(link);
+      } else {
+        appendTextWithBreaks(editor, fullText);
+      }
+    } else if (match[4]) {
+      let cleanUrl = fullText;
+      let trailingPunct = '';
+      const punctMatch = cleanUrl.match(/([.,;!?)]+)$/);
+      if (punctMatch) {
+        trailingPunct = punctMatch[1];
+        cleanUrl = cleanUrl.slice(0, -trailingPunct.length);
+      }
+      const urlLink = document.createElement('span');
+      urlLink.className = 'web-link';
+      urlLink.textContent = cleanUrl;
+      urlLink.dataset.url = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : ('https://' + cleanUrl);
+      editor.appendChild(urlLink);
+      if (trailingPunct) {
+        appendTextWithBreaks(editor, trailingPunct);
+      }
+    }
+    lastIndex = TOKEN_REGEX.lastIndex;
+  }
+
+  if (lastIndex < raw.length) {
+    appendTextWithBreaks(editor, raw.slice(lastIndex));
+  }
+
+  if (raw.endsWith('\n')) {
+    editor.appendChild(document.createElement('br'));
+  }
+
+  if (typeof caretPos === 'number' && caretPos >= 0) {
+    setCaretOffset(editor, caretPos);
+  }
+}
+function compareNamesAsc(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'ru', { numeric: true, sensitivity: 'base' });
 }
 
 function renderExplorer() {
@@ -613,7 +553,10 @@ function renderExplorer() {
     if (curF) document.getElementById('folderPathInfo').textContent = (curF.passHash ? '🔒 ' : '📁 ') + curF.name;
   }
 
-  const subFolders = folders.filter(f => (f.parentId || 'root') === currentFolderId);
+  const subFolders = folders
+    .filter(f => (f.parentId || 'root') === currentFolderId)
+    .sort((a, b) => compareNamesAsc(a.name, b.name));
+
   subFolders.forEach(f => {
     const row = document.createElement('div');
     row.className = 'list-row';
@@ -644,7 +587,10 @@ function renderExplorer() {
     box.appendChild(row);
   });
 
-  const curNotes = notes.filter(n => (n.folderId || 'root') === currentFolderId);
+  const curNotes = notes
+    .filter(n => (n.folderId || 'root') === currentFolderId)
+    .sort((a, b) => compareNamesAsc(a.title, b.title));
+
   curNotes.forEach(n => {
     const row = document.createElement('div');
     row.className = 'list-row';
@@ -658,17 +604,27 @@ function renderExplorer() {
     name.className = 'row-title';
     name.textContent = n.title || 'Без названия';
 
+    const renBtn = document.createElement('button');
+    renBtn.type = 'button';
+    renBtn.className = 'row-action-btn';
+    renBtn.title = 'Переименовать';
+    renBtn.textContent = '✏️';
+    renBtn.onclick = e => {
+      e.stopPropagation();
+      renameNoteById(n.id);
+    };
+
     row.appendChild(icon);
     row.appendChild(name);
+    row.appendChild(renBtn);
     box.appendChild(row);
   });
 }
-
 function openNoteEditor(id) {
   activeNoteId = id;
   const active = notes.find(n => n.id === id);
   if (!active) return;
-  document.getElementById('editorNoteTitle').textContent = active.title || 'Заметка';
+  document.getElementById('editorNoteTitle').textContent = (active.title || 'Заметка') + ' ✏️';
   const sel = document.getElementById('editorFolderSelect');
   sel.innerHTML = '';
   const rootOpt = document.createElement('option');
@@ -676,16 +632,16 @@ function openNoteEditor(id) {
   rootOpt.textContent = 'Мои заметки';
   if ((active.folderId || 'root') === 'root') rootOpt.selected = true;
   sel.appendChild(rootOpt);
-  folders.forEach(f => {
+  const sortedFolders = [...folders].sort((a, b) => compareNamesAsc(a.name, b.name));
+  sortedFolders.forEach(f => {
     const opt = document.createElement('option');
     opt.value = f.id;
     opt.textContent = (f.passHash ? '🔒 ' : '') + f.name;
     if (f.id === active.folderId) opt.selected = true;
     sel.appendChild(opt);
   });
-  const editor = document.getElementById('noteEditor');
-  editor.innerText = active.text || '';
-  highlightLiveEditor();
+  renderEditorFromRaw(active.text || '', -1);
+  pushAppHistory();
   document.getElementById('listScreen').classList.remove('active');
   document.getElementById('editorScreen').classList.add('active');
 }
@@ -698,27 +654,42 @@ function moveNoteToFolder(newFolderId) {
 }
 
 function backToNotesList() {
-  document.getElementById('noteEditor').blur();
+  const editor = document.getElementById('noteEditor');
+  const active = notes.find(n => n.id === activeNoteId);
+  if (active) {
+    active.text = getEditorRawText();
+    saveAllData();
+  }
+  editor.blur();
   activeNoteId = null;
   renderExplorer();
   document.getElementById('editorScreen').classList.remove('active');
   document.getElementById('listScreen').classList.add('active');
 }
 
-function renameCurrentNote() {
-  const active = notes.find(n => n.id === activeNoteId);
-  if (!active) return;
-  const newTitle = prompt('Название заметки:', active.title);
+function renameNoteById(id) {
+  const target = notes.find(n => n.id === id);
+  if (!target) return;
+  const newTitle = prompt('Новое название заметки:', target.title || '');
   if (newTitle === null) return;
-  active.title = newTitle.trim() || 'Заметка';
-  document.getElementById('editorNoteTitle').textContent = active.title;
+  target.title = newTitle.trim() || 'Заметка';
+  if (activeNoteId === id) {
+    document.getElementById('editorNoteTitle').textContent = target.title + ' ✏️';
+  }
   saveAllData();
+  renderExplorer();
+}
+
+function renameCurrentNote() {
+  if (activeNoteId) renameNoteById(activeNoteId);
 }
 
 function createNewNote() {
-  const title = prompt('Название новой заметки:', 'Заметка ' + (notes.length + 1));
+  const fallback = 'Заметка ' + (notes.length + 1);
+  const title = prompt('Название новой заметки (оставьте пустым для «' + fallback + '»):', '');
   if (title === null) return;
-  const newNote = { id: 'n_' + Date.now(), folderId: currentFolderId, title: title.trim() || ('Заметка ' + (notes.length + 1)), text: '' };
+  const finalTitle = title.trim() || fallback;
+  const newNote = { id: 'n_' + Date.now(), folderId: currentFolderId, title: finalTitle, text: '' };
   notes.unshift(newNote);
   saveAllData();
   openNoteEditor(newNote.id);
@@ -728,8 +699,9 @@ function deleteCurrentNote() {
   if (!confirm('Удалить эту заметку?')) return;
   notes = notes.filter(n => n.id !== activeNoteId);
   saveAllData();
-  backToNotesList();
+  goBackStep();
 }
+
 const DARK_KEY = 'bible_dark_theme_v1';
 const AUTO_BACKUP_KEY = 'bible_auto_backup_v1';
 const LAST_BACKUP_KEY = 'bible_last_backup_ts_v1';
@@ -746,11 +718,10 @@ function toggleAutoBackup(enabled) {
 }
 
 function resetAllFontSizes() {
-  applyFontSize(20);
-  applyListSize(17);
+  applyFontSize(21);
+  applyListSize(18);
   alert('Размер шрифта сброшен на стандартный.');
 }
-
 
 function openSettingsModal() {
   document.getElementById('darkThemeCheck').checked = document.body.classList.contains('dark');
@@ -759,259 +730,7 @@ function openSettingsModal() {
   const lastStr = lastTs ? new Date(lastTs).toLocaleString('ru-RU') : 'ещё не создавалась';
   const booksCount = bibleData ? Object.keys(bibleData).length : 0;
   document.getElementById('settingsInfo').textContent = 'Библия: ' + booksCount + ' кн. • Автокопия: ' + lastStr;
-  document.getElementById('settingsModal').style.display = 'flex';
+  const modal = document.getElementById('settingsModal');
+  if (modal.style.display !== 'flex') pushAppHistory();
+  modal.style.display = 'flex';
 }
-
-function closeSettingsModal() { document.getElementById('settingsModal').style.display = 'none'; }
-
-async function shareNotes() {
-  const openNotes = notes.filter(n => !isFolderLocked(folders.find(x => x.id === n.folderId)));
-  const textPayload = openNotes.map(n => '📌 ' + (n.title || 'Заметка') + '\n' + (n.text || '').trim()).join('\n\n──────────\n\n');
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: 'Мои библейские заметки', text: textPayload });
-      return;
-    } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  try {
-    await navigator.clipboard.writeText(textPayload);
-    alert('Текст открытых заметок скопирован в буфер обмена!');
-  } catch (e) { exportNotesBackup(); }
-}
-
-async function exportNotesBackup() {
-  const payload = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), folders: folders, notes: notes });
-  const fileName = 'bible_notes_' + new Date().toISOString().slice(0, 10);
-
-  if (navigator.share) {
-    try {
-      await navigator.share({
-        title: fileName,
-        text: payload
-      });
-      try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
-  }
-
-  try {
-    await navigator.clipboard.writeText(payload);
-    alert('Резервная копия скопирована в буфер обмена! Сохраните её в Google Документы, Telegram (Избранное) или любую заметку.');
-    try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
-  } catch (e) {
-    prompt('Скопируйте этот код резервной копии:', payload);
-  }
-}
-function importNotesBackup(inputEl) {
-  const file = inputEl.files && inputEl.files.item(0);
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(String(reader.result || ''));
-      if (Array.isArray(parsed.folders)) {
-        const fIds = new Set(folders.map(f => f.id));
-        parsed.folders.forEach(f => { if (f && f.id && !fIds.has(f.id)) folders.push(f); });
-      }
-      const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.notes) ? parsed.notes : null);
-      if (!incoming) throw new Error('Неверный формат файла');
-      const existingIds = new Set(notes.map(n => n.id));
-      let added = 0;
-      incoming.forEach(item => {
-        if (item && typeof item.text === 'string' && !existingIds.has(item.id)) {
-          notes.push({ id: item.id || ('n_' + Date.now() + Math.random()), folderId: item.folderId || 'root', title: item.title || 'Заметка', text: item.text });
-          added++;
-        }
-      });
-      saveAllData();
-      renderExplorer();
-      closeSettingsModal();
-      alert('Восстановлено новых заметок: ' + added);
-    } catch (err) { alert('Ошибка чтения файла: ' + err.message); }
-    inputEl.value = '';
-  };
-  reader.readAsText(file);
-}
-
-function importNotesFromText() {
-  const raw = prompt('Вставьте скопированный текст резервной копии:');
-  if (!raw || !raw.trim()) return;
-  try {
-    const parsed = JSON.parse(raw.trim());
-    if (Array.isArray(parsed.folders)) {
-      const fIds = new Set(folders.map(f => f.id));
-      parsed.folders.forEach(f => { if (f && f.id && !fIds.has(f.id)) folders.push(f); });
-    }
-    const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.notes) ? parsed.notes : null);
-    if (!incoming) throw new Error('Неверный формат текста');
-    const existingIds = new Set(notes.map(n => n.id));
-    let added = 0;
-    incoming.forEach(item => {
-      if (item && typeof item.text === 'string' && !existingIds.has(item.id)) {
-        notes.push({ id: item.id || ('n_' + Date.now() + Math.random()), folderId: item.folderId || 'root', title: item.title || 'Заметка', text: item.text });
-        added++;
-      }
-    });
-    saveAllData();
-    renderExplorer();
-    closeSettingsModal();
-    alert('Восстановлено новых заметок: ' + added);
-  } catch (err) {
-    alert('Ошибка чтения копии: ' + err.message);
-  }
-}
-
-function runDailyAutoBackup(force) {
-  if (localStorage.getItem(AUTO_BACKUP_KEY) === '0') return;
-  const now = Date.now();
-  const last = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
-  if (force || (now - last) >= 86400000) {
-    try {
-      localStorage.setItem(AUTO_SNAPSHOT_KEY, JSON.stringify({ savedAt: now, folders: folders, notes: notes }));
-      localStorage.setItem(LAST_BACKUP_KEY, String(now));
-    } catch (e) {}
-  }
-}
-
-function getCaretOffset(el) {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return -1;
-  const range = sel.getRangeAt(0);
-  if (!el.contains(range.startContainer)) return -1;
-  const pre = range.cloneRange();
-  pre.selectNodeContents(el);
-  pre.setEnd(range.startContainer, range.startOffset);
-  return pre.toString().length;
-}
-
-function setCaretOffset(el, offset) {
-  if (offset < 0) return;
-  const sel = window.getSelection();
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
-  let current = 0;
-  let node;
-  while ((node = walker.nextNode())) {
-    const len = node.nodeValue.length;
-    if (current + len >= offset) {
-      const range = document.createRange();
-      range.setStart(node, Math.max(0, offset - current));
-      range.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return;
-    }
-    current += len;
-  }
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  range.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-async function initNotepad() {
-  if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
-  applyFontSize(currentFontSize);
-  applyListSize(currentListSize);
-  loadFoldersAndNotes();
-  runDailyAutoBackup(false);
-
-  const editor = document.getElementById('noteEditor');
-  let isAutoSpacing = false;
-  editor.addEventListener('input', e => {
-    let addedAutoSpace = false;
-    if (!isAutoSpacing && e.data && /^[,;!?]$/.test(e.data)) {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        const node = range.startContainer;
-        const pos = range.startOffset;
-        if (node.nodeType === Node.TEXT_NODE && pos > 0) {
-          const before = node.nodeValue.slice(0, pos);
-          const after = node.nodeValue.slice(pos);
-          if (!after.startsWith(' ')) {
-            isAutoSpacing = true;
-            node.nodeValue = before + ' ' + after;
-            range.setStart(node, pos + 1);
-            range.collapse(true);
-            sel.removeAllRanges();
-            sel.addRange(range);
-            isAutoSpacing = false;
-            addedAutoSpace = true;
-          }
-        }
-      }
-    }
-
-    const active = notes.find(n => n.id === activeNoteId);
-    if (active) { active.text = editor.innerText; saveAllData(); }
-
-    const isSpaceOrEnter = addedAutoSpace || (e.data && /\s/.test(e.data)) || e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak';
-    if (isSpaceOrEnter) {
-      const caret = getCaretOffset(editor);
-      highlightLiveEditor();
-      setCaretOffset(editor, caret);
-    }
-  });
-  editor.addEventListener('blur', () => { highlightLiveEditor(); });
-  let tapStartX = 0, tapStartY = 0, tapTime = 0, tapOnLink = null;
-  editor.addEventListener('pointerdown', e => {
-    tapStartX = e.clientX;
-    tapStartY = e.clientY;
-    tapTime = Date.now();
-    tapOnLink = e.target.closest('.bible-link');
-    if (tapOnLink && document.activeElement !== editor) {
-      e.preventDefault();
-    }
-  });
-  editor.addEventListener('click', e => {
-    const link = e.target.closest('.bible-link') || tapOnLink;
-    const moved = Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY) > 10;
-    const isQuickTap = (Date.now() - tapTime) < 350 && !moved;
-    if (link && isQuickTap) {
-      e.preventDefault();
-      e.stopPropagation();
-      editor.blur();
-      if (document.activeElement) document.activeElement.blur();
-      openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), link.dataset.versesSpec);
-    }
-    tapOnLink = null;
-  });
-
-  let lastViewH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-  const onViewportResize = () => {
-    const curH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    if (curH - lastViewH > 100) { editor.blur(); highlightLiveEditor(); }
-    lastViewH = curH;
-  };
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
-  else window.addEventListener('resize', onViewportResize);
-
-  if (window.EMBEDDED_BIBLE && Object.keys(window.EMBEDDED_BIBLE).length > 0) {
-    bibleData = window.EMBEDDED_BIBLE;
-    setBibleStatus('', true);
-    return;
-  }
-
-  try {
-    const savedBible = await loadBibleFromDB();
-    if (savedBible && Object.keys(savedBible).length > 0) {
-      bibleData = savedBible;
-      setBibleStatus('', true);
-      return;
-    }
-  } catch (e) {}
-
-  try {
-    setBibleStatus('Загрузка Библии...', false);
-    const resp = await fetch('./bible.epub');
-    if (!resp.ok) throw new Error('Файл bible.epub не найден');
-    const blob = await resp.blob();
-    await handleEpubUpload(blob);
-  } catch (err) {
-    setBibleStatus('Ошибка: ' + err.message, false);
-  }
-}
-
-initNotepad();
