@@ -734,3 +734,288 @@ function openSettingsModal() {
   if (modal.style.display !== 'flex') pushAppHistory();
   modal.style.display = 'flex';
 }
+async function shareNotes() {
+  const openNotes = notes.filter(n => !isFolderLocked(folders.find(x => x.id === n.folderId)));
+  const textPayload = openNotes.map(n => '📌 ' + (n.title || 'Заметка') + '\n' + (n.text || '').trim()).join('\n\n──────────\n\n');
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Мои библейские заметки', text: textPayload });
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(textPayload);
+    alert('Текст открытых заметок скопирован в буфер обмена!');
+  } catch (e) { exportNotesBackup(false); }
+}
+
+function downloadJsonFile(fileName, jsonStr) {
+  const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function exportNotesBackup(useAccountChooser) {
+  const payload = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), folders: folders, notes: notes }, null, 2);
+  const fileName = 'bible_notes_' + new Date().toISOString().slice(0, 10) + '.json';
+
+  if (useAccountChooser && navigator.share) {
+    try {
+      const file = new File([payload], fileName, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: 'Резервная копия Блокнота',
+          text: 'Выберите приложение (Google Диск, Яндекс Диск, Почта, Telegram) и нужный аккаунт для сохранения файла.',
+          files: [file]
+        });
+        try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
+        return;
+      }
+      await navigator.share({
+        title: fileName,
+        text: payload
+      });
+      try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  downloadJsonFile(fileName, payload);
+  try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
+  alert('Файл копии «' + fileName + '» сохранён в Загрузки. При загрузке в облако выберите нужный аккаунт.');
+}
+
+function mergeImportedPayload(parsed) {
+  if (Array.isArray(parsed.folders)) {
+    const fIds = new Set(folders.map(f => f.id));
+    parsed.folders.forEach(f => { if (f && f.id && !fIds.has(f.id)) folders.push(f); });
+  }
+  const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.notes) ? parsed.notes : null);
+  if (!incoming) throw new Error('Неверный формат данных');
+  const existingIds = new Set(notes.map(n => n.id));
+  let added = 0;
+  incoming.forEach(item => {
+    if (item && typeof item.text === 'string' && !existingIds.has(item.id)) {
+      notes.push({
+        id: item.id || ('n_' + Date.now() + Math.random()),
+        folderId: item.folderId || 'root',
+        title: item.title || 'Заметка',
+        text: item.text
+      });
+      added++;
+    }
+  });
+  saveAllData();
+  renderExplorer();
+  return added;
+}
+
+function importNotesBackup(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ''));
+      const added = mergeImportedPayload(parsed);
+      closeModalWithBack('settingsModal');
+      alert('Восстановлено новых заметок: ' + added);
+    } catch (err) { alert('Ошибка чтения файла: ' + err.message); }
+    inputEl.value = '';
+  };
+  reader.readAsText(file);
+}
+
+function importNotesFromText() {
+  const raw = prompt('Вставьте скопированный текст резервной копии:');
+  if (!raw || !raw.trim()) return;
+  try {
+    const parsed = JSON.parse(raw.trim());
+    const added = mergeImportedPayload(parsed);
+    closeModalWithBack('settingsModal');
+    alert('Восстановлено новых заметок: ' + added);
+  } catch (err) {
+    alert('Ошибка чтения копии: ' + err.message);
+  }
+}
+
+function runDailyAutoBackup(force) {
+  if (localStorage.getItem(AUTO_BACKUP_KEY) === '0') return;
+  const now = Date.now();
+  const last = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
+  if (force || (now - last) >= 86400000) {
+    try {
+      localStorage.setItem(AUTO_SNAPSHOT_KEY, JSON.stringify({ savedAt: now, folders: folders, notes: notes }));
+      localStorage.setItem(LAST_BACKUP_KEY, String(now));
+    } catch (e) {}
+  }
+}
+
+function applyAutoPunctuationSpace(raw, caret) {
+  if (caret <= 0 || caret > raw.length) return { text: raw, caret: caret, changed: false };
+  const ch = raw[caret - 1];
+  if (!/^[,;!?.:]$/.test(ch)) return { text: raw, caret: caret, changed: false };
+
+  const beforeChar = raw.slice(0, caret - 1);
+  const afterChar = raw.slice(caret);
+
+  if (ch === ':' && /\d$/.test(beforeChar)) {
+    return { text: raw, caret: caret, changed: false };
+  }
+  if (ch === '.' && (/\d$/.test(beforeChar) || /(?:https?:\/\/|www\.)[^\s]*$/i.test(beforeChar))) {
+    return { text: raw, caret: caret, changed: false };
+  }
+  if (afterChar.startsWith(' ') || afterChar.startsWith('\n')) {
+    return { text: raw, caret: caret, changed: false };
+  }
+
+  const nextText = beforeChar + ch + ' ' + afterChar;
+  return { text: nextText, caret: caret + 1, changed: true };
+}
+
+async function initNotepad() {
+  if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
+  applyFontSize(currentFontSize);
+  applyListSize(currentListSize);
+  loadFoldersAndNotes();
+  runDailyAutoBackup(false);
+
+  const editor = document.getElementById('noteEditor');
+
+  editor.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const raw = getEditorRawText();
+      const caret = getCaretOffset(editor);
+      const pos = caret >= 0 ? caret : raw.length;
+      const nextRaw = raw.slice(0, pos) + '\n' + raw.slice(pos);
+      const active = notes.find(n => n.id === activeNoteId);
+      if (active) {
+        active.text = nextRaw;
+        saveAllData();
+      }
+      renderEditorFromRaw(nextRaw, pos + 1);
+    }
+  });
+
+  editor.addEventListener('paste', e => {
+    e.preventDefault();
+    const pasteText = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
+    const cleanPaste = pasteText.replace(/\r\n/g, '\n');
+    const raw = getEditorRawText();
+    const caret = getCaretOffset(editor);
+    const pos = caret >= 0 ? caret : raw.length;
+    const nextRaw = raw.slice(0, pos) + cleanPaste + raw.slice(pos);
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active) {
+      active.text = nextRaw;
+      saveAllData();
+    }
+    renderEditorFromRaw(nextRaw, pos + cleanPaste.length);
+  });
+
+  editor.addEventListener('input', e => {
+    let raw = getEditorRawText();
+    let caret = getCaretOffset(editor);
+    let needRerender = false;
+
+    if (e.data && /^[,;!?.:]$/.test(e.data) && caret > 0) {
+      const punctRes = applyAutoPunctuationSpace(raw, caret);
+      if (punctRes.changed) {
+        raw = punctRes.text;
+        caret = punctRes.caret;
+        needRerender = true;
+      }
+    }
+
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active) {
+      active.text = raw;
+      saveAllData();
+    }
+
+    const isTrigger = needRerender ||
+      (e.data && /[\s,;!?.:]/.test(e.data)) ||
+      e.inputType === 'insertParagraph' ||
+      e.inputType === 'insertLineBreak' ||
+      e.inputType === 'deleteContentBackward';
+
+    if (isTrigger) {
+      renderEditorFromRaw(raw, caret);
+    }
+  });
+
+  editor.addEventListener('blur', () => {
+    const raw = getEditorRawText();
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active) {
+      active.text = raw;
+      saveAllData();
+    }
+    renderEditorFromRaw(raw, -1);
+  });
+
+  let tapStartX = 0, tapStartY = 0, tapTime = 0, tapLinkEl = null;
+  editor.addEventListener('pointerdown', e => {
+    tapStartX = e.clientX;
+    tapStartY = e.clientY;
+    tapTime = Date.now();
+    tapLinkEl = e.target.closest('.bible-link, .web-link');
+    if (tapLinkEl && document.activeElement !== editor) {
+      e.preventDefault();
+    }
+  });
+
+  editor.addEventListener('click', e => {
+    const link = e.target.closest('.bible-link, .web-link') || tapLinkEl;
+    const moved = Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY) > 10;
+    const isQuickTap = (Date.now() - tapTime) < 350 && !moved;
+
+    if (link && isQuickTap) {
+      e.preventDefault();
+      e.stopPropagation();
+      editor.blur();
+      if (link.classList.contains('bible-link')) {
+        openVerseModal(Number(link.dataset.bookId), link.dataset.bookName, Number(link.dataset.chap), link.dataset.versesSpec);
+      } else if (link.classList.contains('web-link')) {
+        window.open(link.dataset.url, '_blank', 'noopener,noreferrer');
+      }
+    }
+    tapLinkEl = null;
+  });
+
+  if (window.EMBEDDED_BIBLE && Object.keys(window.EMBEDDED_BIBLE).length > 0) {
+    bibleData = window.EMBEDDED_BIBLE;
+    setBibleStatus('', true);
+    return;
+  }
+
+  try {
+    const savedBible = await loadBibleFromDB();
+    if (savedBible && Object.keys(savedBible).length > 0) {
+      bibleData = savedBible;
+      setBibleStatus('', true);
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    setBibleStatus('Загрузка Библии...', false);
+    const resp = await fetch('./bible.epub');
+    if (!resp.ok) throw new Error('Файл bible.epub не найден');
+    const blob = await resp.blob();
+    await handleEpubUpload(blob);
+  } catch (err) {
+    setBibleStatus('Ошибка: ' + err.message, false);
+  }
+}
+
+initNotepad();
