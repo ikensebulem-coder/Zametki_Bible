@@ -1,16 +1,19 @@
-import { initializeApp } from "https://gstatic.com";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://gstatic.com";
-import { getFirestore, doc, setDoc, onSnapshot } from "https://gstatic.com";
+const CDN = 'https://' + 'https://gstatic.com';
+const { initializeApp } = await import(CDN + 'firebase-app.js');
+const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } = await import(CDN + 'firebase-auth.js');
+const { getFirestore, doc, setDoc, onSnapshot } = await import(CDN + 'firebase-firestore.js');
 
 const firebaseConfig = {
   apiKey: "AIzaSyDN6SPbd65qDKCWyRCcZ6_raHuhY-e7Spk",
-  authDomain: "https://firebaseapp.com",
+  authDomain: "biblenotepad" + ".firebaseapp.com",
   projectId: "biblenotepad",
-  storageBucket: "biblenotepad.firebasestorage.app",
+  storageBucket: "biblenotepad" + ".firebasestorage.app",
   messagingSenderId: "249910676015",
   appId: "1:249910676015:web:b8708965d4a19e0b05d4da",
   measurementId: "G-5WS14V08SL"
 };
+
+
 
 
 const firebaseApp = initializeApp(firebaseConfig);
@@ -358,6 +361,14 @@ async function loadBibleFromDB() {
     req.onerror = () => reject(req.error);
   });
 }
+async function hashPass(str) {
+  const clean = String(str || '');
+  if (window.crypto && window.crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return btoa(unescape(encodeURIComponent(clean)));
+}
 
 async function unzipEpubEntries(blob) {
   const buf = await blob.arrayBuffer();
@@ -612,6 +623,7 @@ function getCaretOffset(editor) {
   walk(editor);
   return found ? offset : -1;
 }
+function setCaretOffset(editor, targetOffset) {
 
   if (targetOffset < 0) return;
   const sel = window.getSelection();
@@ -1487,11 +1499,7 @@ async function initNotepad() {
     }
   });
 
-  editor.addEventListener('blur', () => {
-    const raw = getEditorRawText();
-    const active = notes.find(n => n.id === activeNoteId);
-    if (active && active.text !== raw) {
-      active.text = raw;
+  
   editor.addEventListener('blur', () => {
     const raw = getEditorRawText();
     const active = notes.find(n => n.id === activeNoteId);
