@@ -1,7 +1,8 @@
 const CDN = 'https://' + 'www.' + 'gstatic.com' + '/firebasejs/11.4.0/';
 
 const { initializeApp } = await import(CDN + 'firebase-app.js');
-const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } = await import(CDN + 'firebase-auth.js');
+const { getAuth, GoogleAuthProvider, signInWithCredential, signInWithPopup, signOut, onAuthStateChanged } = await import(CDN + 'firebase-auth.js');
+
 const { getFirestore, doc, setDoc, onSnapshot } = await import(CDN + 'firebase-firestore.js');
 
 const firebaseConfig = {
