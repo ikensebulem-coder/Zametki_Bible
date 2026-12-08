@@ -209,44 +209,52 @@ function startCloudListener(user) {
   });
 }
 
+const GOOGLE_CLIENT_ID = 'https://googleusercontent.com';
+
+async function handleGoogleCredentialResponse(response) {
+  try {
+    updateCloudUI('Вход в аккаунт...');
+    const credential = GoogleAuthProvider.credential(response.credential);
+    await signInWithCredential(auth, credential);
+  } catch (err) {
+    alert('Ошибка авторизации: ' + err.message);
+    updateCloudUI('Ошибка входа');
+  }
+}
+
 async function signInWithGoogle() {
   if (currentUser) {
     await pushToCloudNow();
     return;
   }
-  try {
-    updateCloudUI('Открытие окна входа...');
-    await signInWithPopup(auth, googleProvider);
-  } catch (err) {
-    if (err.code === 'auth/popup-blocked') {
-      alert('Браузер заблокировал окно входа Google. Разрешите всплывающие окна для этого сайта в настройках браузера и нажмите кнопку ещё раз.');
-      updateCloudUI('Окно заблокировано');
-    } else if (err.code === 'auth/unauthorized-domain') {
-      alert('Добавьте домен ikensebulem-coder.github.io в Firebase Authentication -> Settings -> Authorized domains.');
-      updateCloudUI('Домен не разрешён');
-    } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+  if (window.google && window.google.accounts && window.google.accounts.id) {
+    updateCloudUI('Выбор аккаунта...');
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredentialResponse,
+      use_fedcm_for_prompt: true
+    });
+    window.google.accounts.id.prompt(notification => {
+      if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+        signInWithPopup(auth, googleProvider).catch(err => {
+          if (err.code !== 'auth/popup-closed-by-user') {
+            alert('Не удалось открыть окно входа: ' + err.message);
+          }
+          updateCloudUI('Не подключено');
+        });
+      }
+    });
+  } else {
+    try {
+      updateCloudUI('Открытие окна входа...');
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
       alert('Не удалось войти: ' + err.message);
       updateCloudUI('Ошибка входа');
-    } else {
-      updateCloudUI('Не подключено');
-    }
-  
-}
-
-  try {
-    updateCloudUI('Открытие окна входа...');
-    await signInWithPopup(auth, googleProvider);
-  } catch (err) {
-    if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-      await signInWithRedirect(auth, googleProvider);
-    } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
-      alert('Не удалось войти: ' + err.message);
-      updateCloudUI('Ошибка входа');
-    } else {
-      updateCloudUI('Не подключено');
     }
   }
 }
+
 
 async function signOutGoogle() {
   if (!confirm('Выйти из аккаунта Google? Локальные заметки останутся на этом устройстве.')) return;
