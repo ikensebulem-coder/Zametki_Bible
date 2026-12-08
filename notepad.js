@@ -217,6 +217,25 @@ async function signInWithGoogle() {
     updateCloudUI('Открытие окна входа...');
     await signInWithPopup(auth, googleProvider);
   } catch (err) {
+    if (err.code === 'auth/popup-blocked') {
+      alert('Браузер заблокировал окно входа Google. Разрешите всплывающие окна для этого сайта в настройках браузера и нажмите кнопку ещё раз.');
+      updateCloudUI('Окно заблокировано');
+    } else if (err.code === 'auth/unauthorized-domain') {
+      alert('Добавьте домен ikensebulem-coder.github.io в Firebase Authentication -> Settings -> Authorized domains.');
+      updateCloudUI('Домен не разрешён');
+    } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+      alert('Не удалось войти: ' + err.message);
+      updateCloudUI('Ошибка входа');
+    } else {
+      updateCloudUI('Не подключено');
+    }
+  }
+}
+
+  try {
+    updateCloudUI('Открытие окна входа...');
+    await signInWithPopup(auth, googleProvider);
+  } catch (err) {
     if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
       await signInWithRedirect(auth, googleProvider);
     } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
