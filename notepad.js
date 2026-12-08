@@ -229,7 +229,7 @@ async function signInWithGoogle() {
     } else {
       updateCloudUI('Не подключено');
     }
-  }
+  
 }
 
   try {
