@@ -1,1 +1,17 @@
-
+{
+  "name": "Библейский блокнот",
+  "short_name": "Блокнот",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#edf3fa",
+  "theme_color": "#1a5fb4",
+  "icons": [
+    {
+      "src": "icon.svg?v=5",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
