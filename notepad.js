@@ -1,3 +1,30 @@
+import { initializeApp } from "https://gstatic.com";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://gstatic.com";
+import { getFirestore, doc, setDoc, onSnapshot } from "https://gstatic.com";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDN6SPbd65qDKCWyRCcZ6_raHuhY-e7Spk",
+  authDomain: "https://firebaseapp.com",
+  projectId: "biblenotepad",
+  storageBucket: "biblenotepad.firebasestorage.app",
+  messagingSenderId: "249910676015",
+  appId: "1:249910676015:web:b8708965d4a19e0b05d4da",
+  measurementId: "G-5WS14V08SL"
+};
+
+
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+let currentUser = null;
+let unsubscribeCloud = null;
+let cloudSyncTimer = null;
+let isApplyingRemoteUpdate = false;
+let cloudStatusText = 'Не подключено';
+
 const DB_NAME = 'BibleNotepadDB_v10';
 const STORE_NAME = 'bibleStore';
 const NOTES_KEY = 'bible_notes_list_v1';
@@ -55,6 +82,172 @@ let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 18;
 let navDepth = 0;
 
 const unlockedFolders = new Set();
+
+function updateCloudUI(statusStr) {
+  if (statusStr) cloudStatusText = statusStr;
+  const statusEl = document.getElementById('cloudSyncStatus');
+  const userEl = document.getElementById('cloudUserInfo');
+  const loginBtn = document.getElementById('btnGoogleLogin');
+  const logoutBtn = document.getElementById('btnGoogleLogout');
+  if (!statusEl || !userEl || !loginBtn || !logoutBtn) return;
+
+  statusEl.textContent = cloudStatusText;
+  if (currentUser) {
+    userEl.textContent = 'Аккаунт: ' + (currentUser.email || currentUser.displayName || 'Google');
+    loginBtn.textContent = '🔄 Синхронизировать сейчас';
+    logoutBtn.style.display = 'inline-block';
+  } else {
+    userEl.textContent = 'Войдите, чтобы заметки автоматически сохранялись между устройствами.';
+    loginBtn.textContent = '🔑 Войти через Google';
+    logoutBtn.style.display = 'none';
+  }
+}
+
+async function pushToCloudNow() {
+  if (!currentUser || isApplyingRemoteUpdate) return;
+  try {
+    updateCloudUI('Сохранение...');
+    const userDocRef = doc(db, 'users', currentUser.uid, 'data', 'workspace');
+    await setDoc(userDocRef, {
+      folders: folders,
+      notes: notes,
+      updatedAt: Date.now()
+    }, { merge: true });
+    updateCloudUI('Синхронизировано ✓');
+  } catch (err) {
+    console.error('Ошибка облака:', err);
+    updateCloudUI('Ошибка синхронизации');
+  }
+}
+
+function scheduleCloudSync() {
+  if (!currentUser || isApplyingRemoteUpdate) return;
+  updateCloudUI('Ожидание...');
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => {
+    pushToCloudNow();
+  }, 1000);
+}
+function mergeRemoteAndLocal(remoteData) {
+  let changed = false;
+  const remoteFolders = Array.isArray(remoteData.folders) ? remoteData.folders : [];
+  const remoteNotes = Array.isArray(remoteData.notes) ? remoteData.notes : [];
+
+  const localFolderMap = new Map(folders.map(f => [f.id, f]));
+  remoteFolders.forEach(rf => {
+    if (!rf || !rf.id) return;
+    const lf = localFolderMap.get(rf.id);
+    if (!lf) {
+      folders.push(rf);
+      changed = true;
+    } else if ((rf.updatedAt || 0) > (lf.updatedAt || 0)) {
+      Object.assign(lf, rf);
+      changed = true;
+    }
+  });
+
+  const localNoteMap = new Map(notes.map(n => [n.id, n]));
+  remoteNotes.forEach(rn => {
+    if (!rn || !rn.id) return;
+    const ln = localNoteMap.get(rn.id);
+    if (!ln) {
+      notes.push(rn);
+      changed = true;
+    } else if ((rn.updatedAt || 0) > (ln.updatedAt || 0)) {
+      Object.assign(ln, rn);
+      changed = true;
+    }
+  });
+
+  const hasUnsyncedLocal =
+    folders.some(lf => !remoteFolders.some(rf => rf.id === lf.id && (rf.updatedAt || 0) >= (lf.updatedAt || 0))) ||
+    notes.some(ln => !remoteNotes.some(rn => rn.id === ln.id && (rn.updatedAt || 0) >= (ln.updatedAt || 0)));
+
+  if (changed) {
+    isApplyingRemoteUpdate = true;
+    saveLocalOnly();
+    renderExplorer();
+    if (activeNoteId) {
+      const active = notes.find(n => n.id === activeNoteId);
+      const editor = document.getElementById('noteEditor');
+      if (active && editor && document.activeElement !== editor) {
+        renderEditorFromRaw(active.text || '', -1);
+        document.getElementById('editorNoteTitle').textContent = (active.title || 'Заметка') + ' ✏️';
+      }
+    }
+    isApplyingRemoteUpdate = false;
+  }
+
+  if (hasUnsyncedLocal) {
+    pushToCloudNow();
+  } else {
+    updateCloudUI('Синхронизировано ✓');
+  }
+}
+
+function startCloudListener(user) {
+  if (unsubscribeCloud) {
+    unsubscribeCloud();
+    unsubscribeCloud = null;
+  }
+  const userDocRef = doc(db, 'users', user.uid, 'data', 'workspace');
+  updateCloudUI('Подключение...');
+  unsubscribeCloud = onSnapshot(userDocRef, snapshot => {
+    if (snapshot.exists()) {
+      mergeRemoteAndLocal(snapshot.data());
+    } else {
+      pushToCloudNow();
+    }
+  }, err => {
+    console.error('Ошибка подписки Firestore:', err);
+    updateCloudUI('Нет доступа к базе');
+  });
+}
+
+async function signInWithGoogle() {
+  if (currentUser) {
+    await pushToCloudNow();
+    return;
+  }
+  try {
+    updateCloudUI('Открытие окна входа...');
+    await signInWithPopup(auth, googleProvider);
+  } catch (err) {
+    if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, googleProvider);
+    } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+      alert('Не удалось войти: ' + err.message);
+      updateCloudUI('Ошибка входа');
+    } else {
+      updateCloudUI('Не подключено');
+    }
+  }
+}
+
+async function signOutGoogle() {
+  if (!confirm('Выйти из аккаунта Google? Локальные заметки останутся на этом устройстве.')) return;
+  try {
+    if (unsubscribeCloud) {
+      unsubscribeCloud();
+      unsubscribeCloud = null;
+    }
+    await signOut(auth);
+  } catch (err) {
+    alert('Ошибка при выходе: ' + err.message);
+  }
+}
+
+getRedirectResult(auth).catch(() => {});
+
+onAuthStateChanged(auth, user => {
+  currentUser = user || null;
+  if (currentUser) {
+    updateCloudUI('Вход выполнен');
+    startCloudListener(currentUser);
+  } else {
+    updateCloudUI('Не подключено');
+  }
+});
 
 function pushAppHistory() {
   try {
@@ -166,15 +359,6 @@ async function loadBibleFromDB() {
   });
 }
 
-async function hashPass(str) {
-  const clean = String(str || '');
-  if (window.crypto && window.crypto.subtle) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-  return btoa(unescape(encodeURIComponent(clean)));
-}
-
 async function unzipEpubEntries(blob) {
   const buf = await blob.arrayBuffer();
   const view = new DataView(buf);
@@ -221,6 +405,7 @@ async function readZipEntryText(zipObj, entry) {
   }
   return '';
 }
+
 function detectBookIdByText(rawTitle) {
   const clean = String(rawTitle || '').toLowerCase().replace(/[«»"'.:,()]/g, ' ').replace(/\s+/g, ' ').trim();
   for (const b of BOOKS) {
@@ -334,6 +519,7 @@ BOOK_PATTERNS.sort((a, b) => b.length - a.length);
 const BIBLE_PART = '(?<![А-Яа-яЁё0-9])(' + BOOK_PATTERNS.join('|') + ')\\.?\\s+(\\d+)\\s*:\\s*(\\d+(?:\\s*[-–—]\\s*\\d+)?(?:\\s*[,;]\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?)*)';
 const URL_PART = '((?:https?:\\/\\/|www\\.)[^\\s<>"\'()]+)';
 const TOKEN_REGEX = new RegExp(BIBLE_PART + '|' + URL_PART, 'gi');
+
 function parseVersesSpec(specStr) {
   const list = [];
   String(specStr || '').split(/[,;]/).forEach(part => {
@@ -427,7 +613,6 @@ function getCaretOffset(editor) {
   return found ? offset : -1;
 }
 
-function setCaretOffset(editor, targetOffset) {
   if (targetOffset < 0) return;
   const sel = window.getSelection();
   if (!sel) return;
@@ -563,6 +748,7 @@ function renderEditorFromRaw(rawText, caretPos) {
     setCaretOffset(editor, caretPos);
   }
 }
+
 function openVerseModal(bookId, bookName, chap, versesSpec) {
   const modal = document.getElementById('verseModal');
   const titleEl = document.getElementById('modalTitle');
@@ -598,7 +784,6 @@ function openVerseModal(bookId, bookName, chap, versesSpec) {
   if (modal.style.display !== 'flex') pushAppHistory();
   modal.style.display = 'flex';
 }
-
 let isSearchFromEditor = false;
 let savedEditorCaret = -1;
 
@@ -633,6 +818,7 @@ function insertRefIntoEditor(refText) {
   const ins = (needSpaceBefore ? ' ' : '') + refText + ' ';
   const nextRaw = before + ins + after;
   active.text = nextRaw;
+  active.updatedAt = Date.now();
   saveAllData();
   renderEditorFromRaw(nextRaw, before.length + ins.length);
   editor.focus();
@@ -735,13 +921,17 @@ function loadFoldersAndNotes() {
   renderExplorer();
 }
 
-function saveAllData() {
+function saveLocalOnly() {
   try {
     localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders));
     localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
   } catch (e) {}
 }
 
+function saveAllData() {
+  saveLocalOnly();
+  scheduleCloudSync();
+}
 function isFolderLocked(folder) {
   return Boolean(folder && folder.passHash && !unlockedFolders.has(folder.id));
 }
@@ -773,7 +963,7 @@ function goFolderUp() {
 function createNewFolder() {
   const name = prompt('Название новой папки:');
   if (!name || !name.trim()) return;
-  const newF = { id: 'f_' + Date.now(), parentId: currentFolderId, name: name.trim(), passHash: '' };
+  const newF = { id: 'f_' + Date.now(), parentId: currentFolderId, name: name.trim(), passHash: '', updatedAt: Date.now() };
   folders.push(newF);
   saveAllData();
   renderExplorer();
@@ -787,12 +977,14 @@ async function toggleFolderPassword() {
     if (cur === null) return;
     if ((await hashPass(cur)) !== f.passHash) { alert('Неверный пароль!'); return; }
     f.passHash = '';
+    f.updatedAt = Date.now();
     unlockedFolders.delete(f.id);
     alert('Пароль снят.');
   } else {
     const p1 = prompt('Придумайте пароль для папки «' + f.name + '»:');
     if (!p1) return;
     f.passHash = await hashPass(p1);
+    f.updatedAt = Date.now();
     unlockedFolders.add(f.id);
     alert('Пароль установлен 🔒');
   }
@@ -806,6 +998,7 @@ function renameActiveFolder() {
   const name = prompt('Новое название папки:', f.name);
   if (!name || !name.trim()) return;
   f.name = name.trim();
+  f.updatedAt = Date.now();
   saveAllData();
   renderExplorer();
 }
@@ -815,11 +1008,13 @@ function deleteActiveFolder() {
   if (!f) return;
   const parentId = f.parentId || 'root';
   if (!confirm('Удалить папку «' + f.name + '»? Содержимое перенесётся на уровень выше.')) return;
-  folders.forEach(sub => { if (sub.parentId === f.id) sub.parentId = parentId; });
-  notes.forEach(n => { if (n.folderId === f.id) n.folderId = parentId; });
+  const now = Date.now();
+  folders.forEach(sub => { if (sub.parentId === f.id) { sub.parentId = parentId; sub.updatedAt = now; } });
+  notes.forEach(n => { if (n.folderId === f.id) { n.folderId = parentId; n.updatedAt = now; } });
   folders = folders.filter(x => x.id !== f.id);
   currentFolderId = parentId;
-  saveAllData();
+  saveLocalOnly();
+  pushToCloudNow();
   renderExplorer();
 }
 
@@ -913,6 +1108,7 @@ function renderExplorer() {
     box.appendChild(row);
   });
 }
+
 function openNoteEditor(id) {
   activeNoteId = id;
   const active = notes.find(n => n.id === id);
@@ -943,6 +1139,7 @@ function moveNoteToFolder(newFolderId) {
   const active = notes.find(n => n.id === activeNoteId);
   if (!active) return;
   active.folderId = newFolderId;
+  active.updatedAt = Date.now();
   saveAllData();
 }
 
@@ -950,7 +1147,11 @@ function backToNotesList() {
   const editor = document.getElementById('noteEditor');
   const active = notes.find(n => n.id === activeNoteId);
   if (active) {
-    active.text = getEditorRawText();
+    const curText = getEditorRawText();
+    if (active.text !== curText) {
+      active.text = curText;
+      active.updatedAt = Date.now();
+    }
     saveAllData();
   }
   editor.blur();
@@ -966,6 +1167,7 @@ function renameNoteById(id) {
   const newTitle = prompt('Новое название заметки:', target.title || '');
   if (newTitle === null) return;
   target.title = newTitle.trim() || 'Заметка';
+  target.updatedAt = Date.now();
   if (activeNoteId === id) {
     document.getElementById('editorNoteTitle').textContent = target.title + ' ✏️';
   }
@@ -982,7 +1184,7 @@ function createNewNote() {
   const title = prompt('Название новой заметки (оставьте пустым для «' + fallback + '»):', '');
   if (title === null) return;
   const finalTitle = title.trim() || fallback;
-  const newNote = { id: 'n_' + Date.now(), folderId: currentFolderId, title: finalTitle, text: '' };
+  const newNote = { id: 'n_' + Date.now(), folderId: currentFolderId, title: finalTitle, text: '', updatedAt: Date.now() };
   notes.unshift(newNote);
   saveAllData();
   openNoteEditor(newNote.id);
@@ -991,10 +1193,10 @@ function createNewNote() {
 function deleteCurrentNote() {
   if (!confirm('Удалить эту заметку?')) return;
   notes = notes.filter(n => n.id !== activeNoteId);
-  saveAllData();
+  saveLocalOnly();
+  pushToCloudNow();
   goBackStep();
 }
-
 const DARK_KEY = 'bible_dark_theme_v1';
 const AUTO_BACKUP_KEY = 'bible_auto_backup_v1';
 const LAST_BACKUP_KEY = 'bible_last_backup_ts_v1';
@@ -1017,6 +1219,7 @@ function resetAllFontSizes() {
 }
 
 function openSettingsModal() {
+  updateCloudUI();
   document.getElementById('darkThemeCheck').checked = document.body.classList.contains('dark');
   document.getElementById('autoBackupCheck').checked = localStorage.getItem(AUTO_BACKUP_KEY) !== '0';
   const lastTs = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
@@ -1027,6 +1230,7 @@ function openSettingsModal() {
   if (modal.style.display !== 'flex') pushAppHistory();
   modal.style.display = 'flex';
 }
+
 async function shareNotes() {
   const openNotes = notes.filter(n => !isFolderLocked(folders.find(x => x.id === n.folderId)));
   const textPayload = openNotes.map(n => '📌 ' + (n.title || 'Заметка') + '\n' + (n.text || '').trim()).join('\n\n──────────\n\n');
@@ -1087,9 +1291,15 @@ async function exportNotesBackup(useAccountChooser) {
 }
 
 function mergeImportedPayload(parsed) {
+  const now = Date.now();
   if (Array.isArray(parsed.folders)) {
     const fIds = new Set(folders.map(f => f.id));
-    parsed.folders.forEach(f => { if (f && f.id && !fIds.has(f.id)) folders.push(f); });
+    parsed.folders.forEach(f => {
+      if (f && f.id && !fIds.has(f.id)) {
+        f.updatedAt = f.updatedAt || now;
+        folders.push(f);
+      }
+    });
   }
   const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.notes) ? parsed.notes : null);
   if (!incoming) throw new Error('Неверный формат данных');
@@ -1101,7 +1311,8 @@ function mergeImportedPayload(parsed) {
         id: item.id || ('n_' + Date.now() + Math.random()),
         folderId: item.folderId || 'root',
         title: item.title || 'Заметка',
-        text: item.text
+        text: item.text,
+        updatedAt: item.updatedAt || now
       });
       added++;
     }
@@ -1174,6 +1385,33 @@ function applyAutoPunctuationSpace(raw, caret) {
   return { text: nextText, caret: caret + 1, changed: true };
 }
 
+Object.assign(window, {
+  goBackStep,
+  closeModalWithBack,
+  changeListZoom,
+  changeNoteZoom,
+  createNewFolder,
+  createNewNote,
+  openBibleSearchModal,
+  openSettingsModal,
+  toggleFolderPassword,
+  renameActiveFolder,
+  deleteActiveFolder,
+  renameCurrentNote,
+  moveNoteToFolder,
+  deleteCurrentNote,
+  runBibleSearch,
+  toggleDarkTheme,
+  toggleAutoBackup,
+  exportNotesBackup,
+  importNotesBackup,
+  importNotesFromText,
+  shareNotes,
+  resetAllFontSizes,
+  signInWithGoogle,
+  signOutGoogle
+});
+
 async function initNotepad() {
   if (localStorage.getItem(DARK_KEY) === '1') document.body.classList.add('dark');
   applyFontSize(currentFontSize);
@@ -1193,6 +1431,7 @@ async function initNotepad() {
       const active = notes.find(n => n.id === activeNoteId);
       if (active) {
         active.text = nextRaw;
+        active.updatedAt = Date.now();
         saveAllData();
       }
       renderEditorFromRaw(nextRaw, pos + 1);
@@ -1210,6 +1449,7 @@ async function initNotepad() {
     const active = notes.find(n => n.id === activeNoteId);
     if (active) {
       active.text = nextRaw;
+      active.updatedAt = Date.now();
       saveAllData();
     }
     renderEditorFromRaw(nextRaw, pos + cleanPaste.length);
@@ -1232,6 +1472,7 @@ async function initNotepad() {
     const active = notes.find(n => n.id === activeNoteId);
     if (active) {
       active.text = raw;
+      active.updatedAt = Date.now();
       saveAllData();
     }
 
@@ -1249,8 +1490,14 @@ async function initNotepad() {
   editor.addEventListener('blur', () => {
     const raw = getEditorRawText();
     const active = notes.find(n => n.id === activeNoteId);
-    if (active) {
+    if (active && active.text !== raw) {
       active.text = raw;
+  editor.addEventListener('blur', () => {
+    const raw = getEditorRawText();
+    const active = notes.find(n => n.id === activeNoteId);
+    if (active && active.text !== raw) {
+      active.text = raw;
+      active.updatedAt = Date.now();
       saveAllData();
     }
     renderEditorFromRaw(raw, -1);
