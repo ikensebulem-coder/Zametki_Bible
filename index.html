@@ -158,7 +158,14 @@
     </div>
   </div>
 
+    <script>
+    const gsi = document.createElement('script');
+    gsi.src = 'https://' + 'accounts.' + 'google.com' + '/gsi/client';
+    gsi.async = true;
+    document.head.appendChild(gsi);
+  </script>
   <script src="bible_data.js" onerror="window.EMBEDDED_BIBLE=null"></script>
-  <script type="module" src="notepad.js?v=82"></script>
+  <script type="module" src="notepad.js?v=83"></script>
 </body>
+
 </html>
