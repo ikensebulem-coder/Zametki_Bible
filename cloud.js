@@ -1,5 +1,4 @@
 const CDN = 'https://' + 'www.' + 'gstatic.com' + '/firebasejs/11.4.0/';
-const GOOGLE_CLIENT_ID = '249910676015-aga89a1ctc1b9pm11j30ucqslcipqvhm' + '.apps.googleusercontent.com';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDN6SPbd65qDKCWyRCcZ6_raHuhY-e7Spk",
@@ -11,74 +10,29 @@ const firebaseConfig = {
   measurementId: "G-5WS14V08SL"
 };
 
-let auth = null, db = null, GoogleProviderClass = null;
-let fbSignInCred = null, fbSignOut = null;
+let auth = null, db = null;
+let fbSignInEmail = null, fbCreateUserEmail = null, fbSignOut = null;
 let fbDoc = null, fbSetDoc = null, fbOnSnapshot = null;
 let currentUser = null, unsubscribeCloud = null, syncTimer = null;
 let statusText = 'Не подключено';
-
-function extractRedirectToken() {
-  const hash = window.location.hash || '';
-  if (!hash.includes('id_token=') && !hash.includes('credential=')) return null;
-  const params = new URLSearchParams(hash.replace(/^#/, ''));
-  const token = params.get('id_token') || params.get('credential');
-  if (token) {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
-  }
-  return token;
-}
-
-const pendingIdToken = extractRedirectToken();
-
-function startGoogleOAuthRedirect() {
-  const redirectUri = window.location.origin + window.location.pathname;
-  const nonce = Math.random().toString(36).slice(2) + Date.now();
-  const authEndpoint = 'https://' + 'accounts.' + 'google.com' + '/o/oauth2/v2/auth';
-  const params = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID,
-    redirect_uri: redirectUri,
-    response_type: 'id_token',
-    scope: 'openid email profile',
-    nonce: nonce,
-    prompt: 'select_account'
-  });
-  window.location.assign(authEndpoint + '?' + params.toString());
-}
-
-function renderGoogleNativeButton() {
-  const box = document.getElementById('googleBtnContainer');
-  if (!box || currentUser) return;
-  box.innerHTML = '';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'icon-btn';
-  btn.style.cssText = 'width:100%;padding:10px 12px;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px;';
-  btn.textContent = '🔑 Войти через аккаунт Google';
-  btn.onclick = startGoogleOAuthRedirect;
-  box.appendChild(btn);
-}
 
 function updateCloudUI(msg) {
   if (msg) statusText = msg;
   const st = document.getElementById('cloudSyncStatus');
   const info = document.getElementById('cloudUserInfo');
-  const btnSync = document.getElementById('btnGoogleLogin');
-  const btnOut = document.getElementById('btnGoogleLogout');
-  const gBox = document.getElementById('googleBtnContainer');
-  if (!st || !info || !btnSync || !btnOut || !gBox) return;
+  const form = document.getElementById('emailAuthForm');
+  const actions = document.getElementById('cloudLoggedActions');
+  if (!st || !info || !form || !actions) return;
 
   st.textContent = statusText;
   if (currentUser) {
-    info.textContent = 'Аккаунт: ' + (currentUser.email || currentUser.displayName || 'Google');
-    gBox.style.display = 'none';
-    btnSync.style.display = 'inline-block';
-    btnOut.style.display = 'inline-block';
+    info.textContent = 'Аккаунт: ' + (currentUser.email || 'Подключён');
+    form.style.display = 'none';
+    actions.style.display = 'flex';
   } else {
-    info.textContent = 'Нажмите кнопку ниже, чтобы войти через Google:';
-    gBox.style.display = 'flex';
-    btnSync.style.display = 'none';
-    btnOut.style.display = 'none';
-    renderGoogleNativeButton();
+    info.textContent = 'Введите Email и пароль (если аккаунта ещё нет — он создастся автоматически):';
+    form.style.display = 'flex';
+    actions.style.display = 'none';
   }
 }
 
@@ -124,24 +78,48 @@ function mergeAndReload(remote) {
   updateCloudUI('Синхронизировано ✓');
 }
 
-async function handleCredential(resp) {
-  if (!resp?.credential) return;
+window.signInWithEmailForm = async function() {
+  if (!auth) { alert('Облако ещё загружается, попробуйте через секунду.'); return; }
+  const emailEl = document.getElementById('cloudEmailInput');
+  const passEl = document.getElementById('cloudPassInput');
+  const email = (emailEl?.value || '').trim();
+  const pass = (passEl?.value || '').trim();
+
+  if (!email || !email.includes('@')) { alert('Введите корректный Email.'); return; }
+  if (pass.length < 6) { alert('Пароль должен содержать минимум 6 символов.'); return; }
+
   try {
-    updateCloudUI('Вход в аккаунт...');
-    await fbSignInCred(auth, GoogleProviderClass.credential(resp.credential));
-  } catch (e) {
-    alert('Ошибка входа: ' + e.message);
-    updateCloudUI('Ошибка входа');
+    updateCloudUI('Вход...');
+    await fbSignInEmail(auth, email, pass);
+  } catch (err) {
+    if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+      try {
+        updateCloudUI('Создание аккаунта...');
+        await fbCreateUserEmail(auth, email, pass);
+      } catch (createErr) {
+        if (createErr.code === 'auth/email-already-in-use') {
+          alert('Неверный пароль для этого Email.');
+        } else {
+          alert('Ошибка: ' + createErr.message);
+        }
+        updateCloudUI('Ошибка входа');
+      }
+    } else if (err.code === 'auth/wrong-password') {
+      alert('Неверный пароль.');
+      updateCloudUI('Ошибка входа');
+    } else {
+      alert('Ошибка: ' + err.message);
+      updateCloudUI('Ошибка входа');
+    }
   }
-}
+};
 
 window.signInWithGoogle = async function() {
   if (currentUser) await pushToCloud();
-  else startGoogleOAuthRedirect();
 };
 
 window.signOutGoogle = async function() {
-  if (!auth || !confirm('Выйти из аккаунта Google?')) return;
+  if (!auth || !confirm('Выйти из облачного аккаунта? Локальные заметки останутся на устройстве.')) return;
   if (unsubscribeCloud) { unsubscribeCloud(); unsubscribeCloud = null; }
   await fbSignOut(auth);
 };
@@ -167,16 +145,12 @@ async function startCloud() {
     const app = appMod.initializeApp(firebaseConfig);
     auth = authMod.getAuth(app);
     db = fsMod.getFirestore(app);
-    GoogleProviderClass = authMod.GoogleAuthProvider;
-    fbSignInCred = authMod.signInWithCredential;
+    fbSignInEmail = authMod.signInWithEmailAndPassword;
+    fbCreateUserEmail = authMod.createUserWithEmailAndPassword;
     fbSignOut = authMod.signOut;
     fbDoc = fsMod.doc;
     fbSetDoc = fsMod.setDoc;
     fbOnSnapshot = fsMod.onSnapshot;
-
-    if (pendingIdToken) {
-      await handleCredential({ credential: pendingIdToken });
-    }
 
     authMod.onAuthStateChanged(auth, user => {
       currentUser = user || null;
