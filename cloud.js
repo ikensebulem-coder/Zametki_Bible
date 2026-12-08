@@ -11,28 +11,56 @@ const firebaseConfig = {
   measurementId: "G-5WS14V08SL"
 };
 
-let auth = null, db = null, provider = null, GoogleProviderClass = null;
-let fbSignInCred = null, fbSignInPopup = null, fbSignOut = null;
+let auth = null, db = null, GoogleProviderClass = null;
+let fbSignInCred = null, fbSignOut = null;
 let fbDoc = null, fbSetDoc = null, fbOnSnapshot = null;
 let currentUser = null, unsubscribeCloud = null, syncTimer = null;
 let statusText = 'Не подключено';
+
+function renderGoogleNativeButton() {
+  const box = document.getElementById('googleBtnContainer');
+  if (!box || currentUser) return;
+  box.style.minHeight = '44px';
+  if (window.google?.accounts?.id) {
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleCredential
+    });
+    box.innerHTML = '';
+    window.google.accounts.id.renderButton(box, {
+      theme: document.body.classList.contains('dark') ? 'filled_black' : 'outline',
+      size: 'large',
+      width: 250,
+      text: 'signin_with',
+      locale: 'ru'
+    });
+  } else {
+    box.innerHTML = '<span style="font-size:12.5px;color:var(--sub);">Загрузка кнопки Google...</span>';
+    setTimeout(renderGoogleNativeButton, 500);
+  }
+}
 
 function updateCloudUI(msg) {
   if (msg) statusText = msg;
   const st = document.getElementById('cloudSyncStatus');
   const info = document.getElementById('cloudUserInfo');
-  const btnIn = document.getElementById('btnGoogleLogin');
+  const btnSync = document.getElementById('btnGoogleLogin');
   const btnOut = document.getElementById('btnGoogleLogout');
-  if (!st || !info || !btnIn || !btnOut) return;
+  const gBox = document.getElementById('googleBtnContainer');
+  if (!st || !info || !btnSync || !btnOut || !gBox) return;
+
   st.textContent = statusText;
   if (currentUser) {
     info.textContent = 'Аккаунт: ' + (currentUser.email || currentUser.displayName || 'Google');
-    btnIn.textContent = '🔄 Синхронизировать сейчас';
+    gBox.style.display = 'none';
+    btnSync.style.display = 'inline-block';
     btnOut.style.display = 'inline-block';
   } else {
-    info.textContent = 'Войдите, чтобы заметки сохранялись между устройствами.';
-    btnIn.textContent = '🔑 Войти через Google';
+    info.textContent = 'Нажмите кнопку ниже, чтобы войти через Google:';
+    gBox.style.display = 'flex';
+    btnSync.style.display = 'none';
     btnOut.style.display = 'none';
+    renderGoogleNativeButton();
   }
 }
 
@@ -80,7 +108,7 @@ function mergeAndReload(remote) {
 
 async function handleCredential(resp) {
   try {
-    updateCloudUI('Вход...');
+    updateCloudUI('Вход в аккаунт...');
     await fbSignInCred(auth, GoogleProviderClass.credential(resp.credential));
   } catch (e) {
     alert('Ошибка входа: ' + e.message);
@@ -89,19 +117,7 @@ async function handleCredential(resp) {
 }
 
 window.signInWithGoogle = async function() {
-  if (!auth) { alert('Облако ещё загружается, попробуйте через пару секунд.'); return; }
-  if (currentUser) { await pushToCloud(); return; }
-  if (window.google?.accounts?.id) {
-    updateCloudUI('Выбор аккаунта...');
-    window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleCredential, use_fedcm_for_prompt: true });
-    window.google.accounts.id.prompt(n => {
-      if (n.isNotDisplayed() || n.isSkippedMoment()) {
-        fbSignInPopup(auth, provider).catch(() => updateCloudUI('Не подключено'));
-      }
-    });
-  } else {
-    fbSignInPopup(auth, provider).catch(e => { alert(e.message); updateCloudUI('Ошибка входа'); });
-  }
+  if (currentUser) await pushToCloud();
 };
 
 window.signOutGoogle = async function() {
@@ -117,6 +133,12 @@ window.triggerCloudSync = function() {
   syncTimer = setTimeout(pushToCloud, 1200);
 };
 
+document.addEventListener('click', e => {
+  if (e.target && e.target.closest('button[onclick*="openSettingsModal"]')) {
+    setTimeout(updateCloudUI, 50);
+  }
+});
+
 async function startCloud() {
   try {
     const appMod = await import(CDN + 'firebase-app.js');
@@ -126,10 +148,7 @@ async function startCloud() {
     auth = authMod.getAuth(app);
     db = fsMod.getFirestore(app);
     GoogleProviderClass = authMod.GoogleAuthProvider;
-    provider = new GoogleProviderClass();
-    provider.setCustomParameters({ prompt: 'select_account' });
     fbSignInCred = authMod.signInWithCredential;
-    fbSignInPopup = authMod.signInWithPopup;
     fbSignOut = authMod.signOut;
     fbDoc = fsMod.doc;
     fbSetDoc = fsMod.setDoc;
@@ -153,9 +172,3 @@ async function startCloud() {
 }
 
 startCloud();
-document.addEventListener('click', e => {
-  if (e.target && e.target.closest('button[onclick*="openSettingsModal"]')) {
-    gsiRendered = false;
-    setTimeout(updateCloudUI, 50);
-  }
-});
