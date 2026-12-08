@@ -53,6 +53,7 @@ let activeNoteId = null;
 let currentFontSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY)) || 21;
 let currentListSize = parseFloat(localStorage.getItem(LIST_SIZE_KEY)) || 18;
 let navDepth = 0;
+const unlockedFolders = new Set();
 
 
 
@@ -746,8 +747,10 @@ function saveLocalOnly() {
 
 function saveAllData() {
   saveLocalOnly();
-  scheduleCloudSync();
+  if (window.triggerCloudSync) window.triggerCloudSync();
 }
+window.reloadNotesFromStorage = loadFoldersAndNotes;
+
 function isFolderLocked(folder) {
   return Boolean(folder && folder.passHash && !unlockedFolders.has(folder.id));
 }
@@ -830,7 +833,7 @@ function deleteActiveFolder() {
   folders = folders.filter(x => x.id !== f.id);
   currentFolderId = parentId;
   saveLocalOnly();
-  pushToCloudNow();
+  if (window.triggerCloudSync) window.triggerCloudSync();
   renderExplorer();
 }
 
@@ -1010,7 +1013,7 @@ function deleteCurrentNote() {
   if (!confirm('Удалить эту заметку?')) return;
   notes = notes.filter(n => n.id !== activeNoteId);
   saveLocalOnly();
-  pushToCloudNow();
+  if (window.triggerCloudSync) window.triggerCloudSync();
   goBackStep();
 }
 const DARK_KEY = 'bible_dark_theme_v1';
@@ -1035,7 +1038,6 @@ function resetAllFontSizes() {
 }
 
 function openSettingsModal() {
-  updateCloudUI();
   document.getElementById('darkThemeCheck').checked = document.body.classList.contains('dark');
   document.getElementById('autoBackupCheck').checked = localStorage.getItem(AUTO_BACKUP_KEY) !== '0';
   const lastTs = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
@@ -1224,8 +1226,7 @@ Object.assign(window, {
   importNotesFromText,
   shareNotes,
   resetAllFontSizes,
-  signInWithGoogle,
-  signOutGoogle
+  
 });
 
 async function initNotepad() {
