@@ -209,7 +209,8 @@ function startCloudListener(user) {
   });
 }
 
-const GOOGLE_CLIENT_ID = 'https://googleusercontent.com';
+const GOOGLE_CLIENT_ID = '249910676015-aga89a1ctc1b9pm11j30ucqslcipqvhm' + '.apps.googleusercontent.com';
+
 
 async function handleGoogleCredentialResponse(response) {
   try {
@@ -269,7 +270,7 @@ async function signOutGoogle() {
   }
 }
 
-getRedirectResult(auth).catch(() => {});
+
 
 onAuthStateChanged(auth, user => {
   currentUser = user || null;
