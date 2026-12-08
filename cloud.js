@@ -153,3 +153,9 @@ async function startCloud() {
 }
 
 startCloud();
+document.addEventListener('click', e => {
+  if (e.target && e.target.closest('button[onclick*="openSettingsModal"]')) {
+    gsiRendered = false;
+    setTimeout(updateCloudUI, 50);
+  }
+});
