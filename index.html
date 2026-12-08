@@ -127,18 +127,23 @@
         <button type="button" class="popup-close" onclick="closeModalWithBack('settingsModal')">✕</button>
       </div>
       <div class="popup-body" style="display:flex;flex-direction:column;gap:10px;">
-                <div class="cloud-box">
+                        <div class="cloud-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span style="font-size:14px;font-weight:bold;color:var(--accent);">☁️ Облако Google</span>
+            <span style="font-size:14px;font-weight:bold;color:var(--accent);">☁️ Облачная синхронизация</span>
             <span id="cloudSyncStatus" style="font-size:12px;color:var(--sub);">Не подключено</span>
           </div>
-          <div id="cloudUserInfo" style="font-size:13px;color:var(--text);">Войдите, чтобы заметки автоматически сохранялись между устройствами.</div>
-          <div id="googleBtnContainer" style="display:flex;justify-content:center;"></div>
-          <div style="display:flex;gap:8px;">
-            <button type="button" id="btnGoogleLogin" class="icon-btn" style="display:none;flex:1;padding:10px;font-size:14.5px;" onclick="signInWithGoogle()">🔄 Синхронизировать сейчас</button>
-            <button type="button" id="btnGoogleLogout" class="icon-btn danger" style="display:none;padding:10px;font-size:14px;" onclick="signOutGoogle()">Выйти</button>
+          <div id="cloudUserInfo" style="font-size:13px;color:var(--text);">Введите Email и пароль (если аккаунта ещё нет — он создастся автоматически):</div>
+          <div id="emailAuthForm" style="display:flex;flex-direction:column;gap:6px;">
+            <input type="email" id="cloudEmailInput" class="search-input" style="margin:0;padding:8px 10px;font-size:14.5px;" placeholder="Ваш Email">
+            <input type="password" id="cloudPassInput" class="search-input" style="margin:0;padding:8px 10px;font-size:14.5px;" placeholder="Пароль (минимум 6 символов)">
+            <button type="button" class="icon-btn" style="padding:10px;font-size:14.5px;" onclick="signInWithEmailForm()">🔑 Войти / Создать аккаунт</button>
+          </div>
+          <div id="cloudLoggedActions" style="display:none;gap:8px;">
+            <button type="button" id="btnGoogleLogin" class="icon-btn" style="flex:1;padding:10px;font-size:14px;" onclick="signInWithGoogle()">🔄 Синхронизировать</button>
+            <button type="button" id="btnGoogleLogout" class="icon-btn danger" style="padding:10px;font-size:14px;" onclick="signOutGoogle()">Выйти</button>
           </div>
         </div>
+
 
 
         <label class="set-row" style="cursor:pointer;">
@@ -169,7 +174,7 @@
   </script>
   <script src="bible_data.js" onerror="window.EMBEDDED_BIBLE=null"></script>
   <script type="module" src="notepad.js?v=83"></script>
-    <script type="module" src="cloud.js?v=5"></script>
+    <script type="module" src="cloud.js?v=6"></script>
 </body>
 
 </body>
