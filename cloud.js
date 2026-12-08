@@ -17,14 +17,30 @@ let fbDoc = null, fbSetDoc = null, fbOnSnapshot = null;
 let currentUser = null, unsubscribeCloud = null, syncTimer = null;
 let statusText = 'Не подключено';
 
+function extractRedirectToken() {
+  const hash = window.location.hash || '';
+  if (!hash.includes('credential=')) return null;
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const token = params.get('credential');
+  if (token) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  return token;
+}
+
+const pendingIdToken = extractRedirectToken();
+
 function renderGoogleNativeButton() {
   const box = document.getElementById('googleBtnContainer');
   if (!box || currentUser) return;
   box.style.minHeight = '44px';
   if (window.google?.accounts?.id) {
+    const returnUrl = window.location.origin + window.location.pathname;
     window.google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
-      callback: handleCredential
+      callback: handleCredential,
+      ux_mode: 'redirect',
+      login_uri: returnUrl
     });
     box.innerHTML = '';
     window.google.accounts.id.renderButton(box, {
@@ -107,6 +123,7 @@ function mergeAndReload(remote) {
 }
 
 async function handleCredential(resp) {
+  if (!resp?.credential) return;
   try {
     updateCloudUI('Вход в аккаунт...');
     await fbSignInCred(auth, GoogleProviderClass.credential(resp.credential));
@@ -153,6 +170,10 @@ async function startCloud() {
     fbDoc = fsMod.doc;
     fbSetDoc = fsMod.setDoc;
     fbOnSnapshot = fsMod.onSnapshot;
+
+    if (pendingIdToken) {
+      await handleCredential({ credential: pendingIdToken });
+    }
 
     authMod.onAuthStateChanged(auth, user => {
       currentUser = user || null;
