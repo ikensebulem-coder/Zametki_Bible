@@ -19,9 +19,9 @@ let statusText = 'Не подключено';
 
 function extractRedirectToken() {
   const hash = window.location.hash || '';
-  if (!hash.includes('credential=')) return null;
+  if (!hash.includes('id_token=') && !hash.includes('credential=')) return null;
   const params = new URLSearchParams(hash.replace(/^#/, ''));
-  const token = params.get('credential');
+  const token = params.get('id_token') || params.get('credential');
   if (token) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
   }
@@ -30,30 +30,32 @@ function extractRedirectToken() {
 
 const pendingIdToken = extractRedirectToken();
 
+function startGoogleOAuthRedirect() {
+  const redirectUri = window.location.origin + window.location.pathname;
+  const nonce = Math.random().toString(36).slice(2) + Date.now();
+  const authEndpoint = 'https://' + 'accounts.' + 'google.com' + '/o/oauth2/v2/auth';
+  const params = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri,
+    response_type: 'id_token',
+    scope: 'openid email profile',
+    nonce: nonce,
+    prompt: 'select_account'
+  });
+  window.location.assign(authEndpoint + '?' + params.toString());
+}
+
 function renderGoogleNativeButton() {
   const box = document.getElementById('googleBtnContainer');
   if (!box || currentUser) return;
-  box.style.minHeight = '44px';
-  if (window.google?.accounts?.id) {
-    const returnUrl = window.location.origin + window.location.pathname;
-    window.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleCredential,
-      ux_mode: 'redirect',
-      login_uri: returnUrl
-    });
-    box.innerHTML = '';
-    window.google.accounts.id.renderButton(box, {
-      theme: document.body.classList.contains('dark') ? 'filled_black' : 'outline',
-      size: 'large',
-      width: 250,
-      text: 'signin_with',
-      locale: 'ru'
-    });
-  } else {
-    box.innerHTML = '<span style="font-size:12.5px;color:var(--sub);">Загрузка кнопки Google...</span>';
-    setTimeout(renderGoogleNativeButton, 500);
-  }
+  box.innerHTML = '';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'icon-btn';
+  btn.style.cssText = 'width:100%;padding:10px 12px;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px;';
+  btn.textContent = '🔑 Войти через аккаунт Google';
+  btn.onclick = startGoogleOAuthRedirect;
+  box.appendChild(btn);
 }
 
 function updateCloudUI(msg) {
@@ -135,6 +137,7 @@ async function handleCredential(resp) {
 
 window.signInWithGoogle = async function() {
   if (currentUser) await pushToCloud();
+  else startGoogleOAuthRedirect();
 };
 
 window.signOutGoogle = async function() {
