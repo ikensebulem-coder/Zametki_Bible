@@ -13,12 +13,14 @@
     body.dark { --bg: #12151a; --card: #181c23; --text: #e8eaed; --sub: #9aa0a6; --border: #2c3545; --accent: #8ab4f8; --accent-bg: #263244; --folder-fill: #d9a036; --folder-tab: #b88222; }
     * { box-sizing: border-box; font-family: Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; padding: 0; background: var(--card); color: var(--text); display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 4px; background: var(--bg); padding: 6px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .screen-title { flex: 1; min-width: 0; font-size: 15.5px; font-weight: bold; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-    .icon-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 7px; padding: 6px 8px; font-size: 13px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #fff3e0; padding: 8px 10px; border-bottom: 1px solid #f5d6a7; flex-shrink: 0; }
+    body.dark .top-bar { background: #2c2218; border-bottom-color: #4a3826; }
+    .screen-title { flex: 1; min-width: 0; font-size: 18px; font-weight: bold; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    .icon-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 8px; padding: 7px 10px; font-size: 16px; font-weight: bold; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
     .icon-btn.danger { background: #fce8e6; color: #d93025; }
-    .icon-btn.del-sq { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-    .zoom-btn { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--sub); border: 1px solid var(--border); border-radius: 5px; font-size: 16px; font-weight: bold; opacity: 0.75; cursor: pointer; flex-shrink: 0; }
+    .icon-btn.del-sq { width: 34px; height: 34px; padding: 0; }
+    .zoom-btn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.6); color: var(--text); border: 1px solid #e6c28b; border-radius: 6px; font-size: 18px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+    body.dark .zoom-btn { background: rgba(255,255,255,0.08); border-color: #4a3826; }
     .zoom-btn:active { opacity: 1; background: var(--accent-bg); }
     .sub-bar { display: none; align-items: center; justify-content: space-between; gap: 6px; background: var(--bg); padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--sub); font-weight: 600; flex-shrink: 0; }
     .screen { display: none; flex-direction: column; flex: 1; overflow: hidden; }
@@ -64,11 +66,11 @@
   <div id="listScreen" class="screen active">
     <div class="top-bar">
       <button type="button" id="btnFolderBack" class="icon-btn" style="display:none;" onclick="goBackStep()">←</button>
-      <div id="explorerTitle" class="screen-title">Мои заметки</div>
+      <div id="explorerTitle" class="screen-title"></div>
       <button type="button" class="zoom-btn" onclick="changeListZoom(-1)" aria-label="Уменьшить список">−</button>
       <button type="button" class="zoom-btn" onclick="changeListZoom(1)" aria-label="Увеличить список">+</button>
-      <button type="button" class="icon-btn" onclick="createNewFolder()">+Папка</button>
-      <button type="button" class="icon-btn" onclick="createNewNote()">+Новая</button>
+      <button type="button" class="icon-btn" onclick="createNewFolder()" aria-label="Новая папка">+ 📁</button>
+      <button type="button" class="icon-btn" onclick="createNewNote()" aria-label="Новая заметка">+ 📄</button>
       <button type="button" class="icon-btn" onclick="openBibleSearchModal(false)" aria-label="Поиск по Библии">🔍</button>
       <button type="button" class="icon-btn" onclick="openSettingsModal()" aria-label="Меню">☰</button>
     </div>
@@ -127,7 +129,7 @@
         <button type="button" class="popup-close" onclick="closeModalWithBack('settingsModal')">✕</button>
       </div>
       <div class="popup-body" style="display:flex;flex-direction:column;gap:10px;">
-                        <div class="cloud-box">
+        <div class="cloud-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span style="font-size:14px;font-weight:bold;color:var(--accent);">☁️ Облачная синхронизация</span>
             <span id="cloudSyncStatus" style="font-size:12px;color:var(--sub);">Не подключено</span>
@@ -143,8 +145,6 @@
             <button type="button" id="btnGoogleLogout" class="icon-btn danger" style="padding:10px;font-size:14px;" onclick="signOutGoogle()">Выйти</button>
           </div>
         </div>
-
-
 
         <label class="set-row" style="cursor:pointer;">
           <span>🌙 Ночной режим</span>
@@ -166,17 +166,14 @@
     </div>
   </div>
 
-    <script>
+  <script>
     const gsi = document.createElement('script');
     gsi.src = 'https://' + 'accounts.' + 'google.com' + '/gsi/client';
     gsi.async = true;
     document.head.appendChild(gsi);
   </script>
   <script src="bible_data.js" onerror="window.EMBEDDED_BIBLE=null"></script>
-  <script type="module" src="notepad.js?v=83"></script>
-    <script type="module" src="cloud.js?v=6"></script>
+  <script type="module" src="notepad.js?v=84"></script>
+  <script type="module" src="cloud.js?v=6"></script>
 </body>
-
-</body>
-
 </html>
