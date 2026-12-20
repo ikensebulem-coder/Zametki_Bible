@@ -850,7 +850,7 @@ function renderExplorer() {
 
   if (currentFolderId === 'root') {
     backBtn.style.display = 'none';
-    titleEl.textContent = 'Мои заметки';
+    titleEl.textContent = '';
     actBar.style.display = 'none';
   } else {
     const curF = folders.find(x => x.id === currentFolderId);
